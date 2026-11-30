@@ -76,9 +76,11 @@ namespace EchoLocation.EditorTools
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
 
-            var title = CreateText(canvasGo.transform, "Title", new Vector2(0, 150), 64);
-            var headphones = CreateText(canvasGo.transform, "Headphones", new Vector2(0, 50), 32);
-            var startButton = CreateButton(canvasGo.transform, "StartButton", new Vector2(0, -150), new Vector2(300, 100), Strings.Get(StringKey.StartButton));
+            var safeArea = CreateSafeArea(canvasGo.transform);
+
+            var title = CreateText(safeArea, "Title", new Vector2(0, 150), 64);
+            var headphones = CreateText(safeArea, "Headphones", new Vector2(0, 50), 32);
+            var startButton = CreateButton(safeArea, "StartButton", new Vector2(0, -150), new Vector2(300, 100), Strings.Get(StringKey.StartButton));
 
             var startScreenGo = new GameObject("StartScreen", typeof(StartScreen));
             var startScreen = startScreenGo.GetComponent<StartScreen>();
@@ -159,14 +161,16 @@ namespace EchoLocation.EditorTools
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
 
+            var safeArea = CreateSafeArea(canvasGo.transform);
+
             var touchUiGo = new GameObject("TouchUi", typeof(TouchUiSource));
-            touchUiGo.transform.SetParent(canvasGo.transform, false);
+            touchUiGo.transform.SetParent(safeArea, false);
             var touchUi = touchUiGo.GetComponent<TouchUiSource>();
 
-            BuildJoystick(canvasGo.transform, touchUi);
-            BuildVoiceButton(canvasGo.transform, touchUi);
-            BuildPauseButton(canvasGo.transform, touchUi);
-            var pauseOverlay = BuildPauseOverlay(canvasGo.transform);
+            BuildJoystick(safeArea, touchUi);
+            BuildVoiceButton(safeArea, touchUi);
+            BuildPauseButton(safeArea, touchUi);
+            var pauseOverlay = BuildPauseOverlay(safeArea);
 
             player.InputSource = touchUi;
 
@@ -185,6 +189,22 @@ namespace EchoLocation.EditorTools
 
             Directory.CreateDirectory("Assets/Scenes");
             EditorSceneManager.SaveScene(scene, "Assets/Scenes/Gameplay.unity");
+        }
+
+        // Full-stretch child of the canvas; SafeAreaFitter pulls its anchors
+        // in to Screen.safeArea every frame it changes, so every interactive
+        // element parented under it stays clear of cutouts/gesture bars
+        // without any of them needing their own safe-area logic.
+        private static Transform CreateSafeArea(Transform canvas)
+        {
+            var go = new GameObject("SafeArea", typeof(SafeAreaFitter));
+            go.transform.SetParent(canvas, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            return go.transform;
         }
 
         private static Text CreateText(Transform parent, string name, Vector2 anchoredPos, int fontSize)

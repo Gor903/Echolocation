@@ -33,7 +33,7 @@ DOC_GLOBS = ["*.md", "../*.md"]
 # especially one that is someone's trademark, is what gets a listing pulled —
 # the Threes takedown was triggered by repeating "2048" through a listing.
 # Example: {"2048": 1} allows at most one mention.
-KEYWORD_CAPS = {}
+KEYWORD_CAPS = {"echolocation": 1}
 
 # ---- end CONFIG ----------------------------------------------------------
 

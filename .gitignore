@@ -6,8 +6,17 @@ Logs/
 UserSettings/
 *.csproj
 *.slnx
-/.claude/  # symlinks into _shared, not this project's own content
-Assets/InitTestScene*.unity*  # Unity's PlayMode test-runner temp scene, leaks in if a run is killed mid-test
+
+# symlinks into _shared, not this project's own content
+/.claude/
+
+# Unity's PlayMode test-runner temp scene, leaks in if a run is killed mid-test
+Assets/InitTestScene*.unity*
+
 __pycache__/
-.utmp/  # IL2CPP native-build temp dir, leaks outside Library/ on some runs
-/build/  # Gradle output leaked here by a build killed mid-run; real output is /Build/ (capital)
+
+# IL2CPP native-build temp dir, leaks outside Library/ on some runs
+.utmp/
+
+# Gradle output leaked here by a build killed mid-run; real output is /Build/ (capital)
+/build/

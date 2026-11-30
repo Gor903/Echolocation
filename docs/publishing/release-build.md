@@ -14,7 +14,7 @@ Unity ships all of them inside the Android player, so none of these need
 installing:
 
 ```sh
-U=~/Unity/Hub/Editor/{{UNITY_VERSION}}/Editor
+U=~/Unity/Hub/Editor/6000.6.4f1/Editor
 AP=$U/Data/PlaybackEngines/AndroidPlayer
 JAVA=$AP/OpenJDK/bin/java
 KEYTOOL=$AP/OpenJDK/bin/keytool
@@ -33,10 +33,10 @@ been accepted". It is an environment fault, not a project one, and
 preflight cannot see it.
 
 ```sh
-ls $AP/SDK/platforms/                       # must contain android-{{TARGET_API}}
+ls $AP/SDK/platforms/                       # must contain android-36
 SDKMGR=$AP/SDK/cmdline-tools/*/bin/sdkmanager
 JAVA_HOME=$AP/OpenJDK $SDKMGR --sdk_root=$AP/SDK --licenses
-JAVA_HOME=$AP/OpenJDK $SDKMGR --sdk_root=$AP/SDK --install "platforms;android-{{TARGET_API}}"
+JAVA_HOME=$AP/OpenJDK $SDKMGR --sdk_root=$AP/SDK --install "platforms;android-36"
 ```
 
 Check it **before** starting the build, not after losing half an hour.
@@ -48,11 +48,11 @@ The keystore is **not** in this repository and never will be —
 
 | | |
 | --- | --- |
-| Keystore | `{{KEYSTORE_PATH}}` |
-| Backup | `{{KEYSTORE_BACKUP}}` |
-| Credentials | `{{CREDENTIALS_PATH}}` (mode 600) |
-| Alias | `{{KEY_ALIAS}}` |
-| Certificate | `{{CERT_OWNER}}`, RSA 2048, 10000 days |
+| Keystore | `~/keystores/echolocation.keystore` |
+| Backup | `NOT YET MADE — human-only step, see docs/publishing/README.md` |
+| Credentials | `~/keystores/echolocation-signing.env` (mode 600) |
+| Alias | `echolocation` |
+| Certificate | `CN=Gor Beglaryan, O=Gor903, C=AM`, RSA 2048, 10000 days |
 
 Credentials reach the build only through the environment. `ReleaseTool`
 reads them and wipes them from `ProjectSettings` afterwards in a
@@ -60,11 +60,11 @@ reads them and wipes them from `ProjectSettings` afterwards in a
 file.
 
 ```sh
-set -a; . {{CREDENTIALS_PATH}}; set +a
+set -a; . ~/keystores/echolocation-signing.env; set +a
 ```
 
 Without those variables the build still runs, but the output is named
-`{{APP_SLUG}}-UNSIGNED.aab` so it cannot be mistaken for a releasable
+`Echolocation-1.0-1-UNSIGNED.aab` so it cannot be mistaken for a releasable
 artifact.
 
 ### Losing this key ends the app
@@ -75,7 +75,7 @@ copy by **opening** it — a corrupt keystore is byte-identical in length
 to a good one:
 
 ```sh
-$KEYTOOL -list -v -keystore <copy> -storepass "${{GAME_UPPER}}_KEYSTORE_PASS"
+$KEYTOOL -list -v -keystore <copy> -storepass "$ECHOLOCATION_KEYSTORE_PASS"
 ```
 
 A good copy prints `Entry type: PrivateKeyEntry`.
@@ -88,25 +88,25 @@ unbudgeted. Run it under a cgroup scope, detached, logging to a file —
 the skill's `docs/resources.md` has the thresholds and the abort rules.
 
 ```sh
-# Apply every release setting (menu: {{GAME_MENU}} → Release → Apply Settings)
+# Apply every release setting (menu: Echolocation → Release → Apply Settings)
 $U/Unity -batchmode -nographics -projectPath . \
-  -executeMethod {{NAMESPACE}}.Editor.ReleaseTool.CIApply -logFile apply.log
+  -executeMethod EchoLocation.Editor.ReleaseTool.CIApply -logFile apply.log
 
 # Preflight only; exit 1 and a named list when anything is wrong
 $U/Unity -batchmode -nographics -projectPath . \
-  -executeMethod {{NAMESPACE}}.Editor.ReleaseTool.CIVerify -logFile verify.log
+  -executeMethod EchoLocation.Editor.ReleaseTool.CIVerify -logFile verify.log
 
 # Build; refuses to run when preflight fails
-set -a; . {{CREDENTIALS_PATH}}; set +a
+set -a; . ~/keystores/echolocation-signing.env; set +a
 systemd-run --user --scope -q \
   -p MemoryHigh=8G -p MemoryMax=10G -p CPUQuota=600% \
   nice -n 10 \
   $U/Unity -batchmode -nographics -projectPath . \
-    -executeMethod {{NAMESPACE}}.Editor.ReleaseTool.CIBuild -logFile build.log
+    -executeMethod EchoLocation.Editor.ReleaseTool.CIBuild -logFile build.log
 
 # Every upload needs a higher version code — bumped here, never by hand
 $U/Unity -batchmode -nographics -projectPath . \
-  -executeMethod {{NAMESPACE}}.Editor.ReleaseTool.CIBumpVersionCode -logFile bump.log
+  -executeMethod EchoLocation.Editor.ReleaseTool.CIBumpVersionCode -logFile bump.log
 ```
 
 Exit code alone does not prove success — batch mode can exit 0 after
@@ -114,11 +114,28 @@ logging a build failure:
 
 ```sh
 grep -nE "error CS|BuildFailedException|Error building|Build Failed" build.log
-ls -l --time-style=full-iso Build/{{APP_SLUG}}.aab   # timestamp from *this* run
+ls -l --time-style=full-iso Build/Echolocation-1.0-1.aab   # timestamp from *this* run
 ```
 
 `Library/Bee` makes later builds much faster. Do not delete it to "clean
 up" — it is the difference between minutes and half an hour.
+
+## Running the tests
+
+```sh
+$U/Unity -batchmode -projectPath . -runTests -testPlatform EditMode \
+  -testResults /tmp/edit.xml -logFile /tmp/edit.log
+$U/Unity -batchmode -projectPath . -runTests -testPlatform PlayMode \
+  -testResults /tmp/play.xml -logFile /tmp/play.log
+```
+
+**No `-nographics` on either command.** `Assets/Tests/PlayMode/ScreenshotCapture.cs`
+needs a real graphics device to render the Canvas for the store screenshots
+and segfaults consistently (`signo:11`) under `-nographics` — confirmed by
+reproducing it three times, then isolating it to exactly that test file.
+This is not a flaky test; it is a hard requirement, already stated in that
+file's own header comment. The build commands above *do* use `-nographics`
+because they never render anything — don't copy that flag across by habit.
 
 ## Preflight
 
@@ -154,23 +171,23 @@ package can change the merged manifest.
 
 ```sh
 # manifest, versions, SDK levels, full permission list
-$JAVA -jar $BT dump manifest --bundle=Build/{{APP_SLUG}}.aab
+$JAVA -jar $BT dump manifest --bundle=Build/Echolocation-1.0-1.aab
 
 # prove a permission is absent rather than eyeballing the list
-$JAVA -jar $BT dump manifest --bundle=Build/{{APP_SLUG}}.aab | grep -c "permission.INTERNET"
+$JAVA -jar $BT dump manifest --bundle=Build/Echolocation-1.0-1.aab | grep -c "permission.INTERNET"
 
 # packaging: uncompressNativeLibraries should be enabled
-$JAVA -jar $BT dump config --bundle=Build/{{APP_SLUG}}.aab
+$JAVA -jar $BT dump config --bundle=Build/Echolocation-1.0-1.aab
 
 # size on disk and the largest entries
-unzip -l Build/{{APP_SLUG}}.aab | sort -rn | head -10
+unzip -l Build/Echolocation-1.0-1.aab | sort -rn | head -10
 
 # what a device actually downloads — not the bundle size
-$JAVA -jar $BT build-apks --bundle=Build/{{APP_SLUG}}.aab --output=/tmp/app.apks
+$JAVA -jar $BT build-apks --bundle=Build/Echolocation-1.0-1.aab --output=/tmp/app.apks
 $JAVA -jar $BT get-size total --apks=/tmp/app.apks
 
 # certificate owner must not be CN=Android Debug
-$KEYTOOL -printcert -jarfile Build/{{APP_SLUG}}.aab
+$KEYTOOL -printcert -jarfile Build/Echolocation-1.0-1.aab
 ```
 
 A mismatch on any line means the settings did not apply. It does not
@@ -182,10 +199,10 @@ Built from the **same bundle that will be uploaded**, so the device run
 covers the real artifact:
 
 ```sh
-$JAVA -jar $BT build-apks --bundle=Build/{{APP_SLUG}}.aab \
+$JAVA -jar $BT build-apks --bundle=Build/Echolocation-1.0-1.aab \
   --output=/tmp/universal.apks --mode=universal
 unzip -o -q /tmp/universal.apks -d /tmp/universal
-cp /tmp/universal/universal.apk Build/{{APP_SLUG}}-universal-debugsigned.apk
+cp /tmp/universal/universal.apk Build/Echolocation-sideload-debugsigned.apk
 ```
 
 Two things to know when handing it over:

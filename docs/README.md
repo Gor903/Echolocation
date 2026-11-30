@@ -1,4 +1,4 @@
-# {{GAME}} — documentation
+# Echolocation — documentation
 
 > Template. This is the index and the only document that links to the
 > others. If a document is not reachable from here, it is lost.
@@ -16,11 +16,18 @@ documentary sits at the game root.
 
 ## Where the project stands
 
-{{STATUS}}
-
-> One paragraph, kept true. What is built, what is verified, and what is
-> waiting on a human. The long answer lives in `publishing/README.md`;
-> this is the sentence someone reads first.
+The stage-1 MVP (one room, 5–8 random objects, move/voice, the 4-ring
+wave, echo reveal/memory, simplified spatial audio) is built and
+verified: 69 edit-mode and 12 play-mode tests green, throwaway APK
+played-by-the-human step still pending. The human then approved all
+five irreversible decisions (`DECISIONS.md`) without changing the design
+based on MVP feedback yet, and release work proceeded directly: a real
+signed AAB exists (`com.gor903.echolocation`, version 1.0/1), verified
+against the artifact, with debug symbols, optimisation and a submission
+pack filled in. What remains is entirely human-only: a real device
+test, the signing-key off-machine backup, deploying the privacy policy
+(`npx wrangler login`), and the closed-testing tester recruitment —
+see `publishing/README.md` for the exact list.
 
 ## Running things
 

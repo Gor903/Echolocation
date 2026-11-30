@@ -9,7 +9,7 @@ Everything the human pastes, in the order the console asks for it.
 Menu labels change without notice. If wording has drifted, match by
 meaning — the order of steps does not depend on it.
 
-Every number here was read from the artifact on {{DATE}}, never from a
+Every number here was read from the artifact on 2026-11-30, never from a
 build log. Re-read them with the commands in `release-build.md` after
 any rebuild; a rebuild changes sizes and invalidates the sideload APK.
 
@@ -21,37 +21,37 @@ reach Step 5 fast and polish while the clock runs.
 
 | What | Where |
 | --- | --- |
-| Bundle | `Build/{{APP_SLUG}}.aab` — {{BUNDLE_BYTES}} bytes |
-| Debug symbols | `Build/{{SYMBOLS_FILE}}` — {{SYMBOLS_BYTES}} bytes |
-| Sideload APK | `Build/{{APP_SLUG}}-universal-debugsigned.apk` — {{APK_BYTES}} bytes |
+| Bundle | `Build/Echolocation-1.0-1.aab` — 23,032,329 bytes |
+| Debug symbols | `Build/Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip` — 10,842,855 bytes |
+| Sideload APK | `Build/Echolocation-sideload-debugsigned.apk` — 23,165,250 bytes |
 | Store icon | `docs/publishing/art/store-icon-512.png` — 512×512 |
 | Feature graphic | `docs/publishing/art/feature-graphic-1024x500.png` — 1024×500 |
-| Screenshots | `docs/publishing/art/screenshots/` — {{SHOT_COUNT}}, {{SHOT_SIZE}} |
-| Privacy policy | {{PRIVACY_URL}} |
-| Support email | `{{SUPPORT_EMAIL}}` |
+| Screenshots | `docs/publishing/art/screenshots/` — 6, 960x540 |
+| Privacy policy | https://echolocation-privacy.gor-beglaryan-rw.workers.dev/ |
+| Support email | `gor.beglaryan.rw@gmail.com` |
 
 Build facts the console may ask for, all taken from the artifact:
 
 | Fact | Value |
 | --- | --- |
-| Application id | `{{APPLICATION_ID}}` |
-| Version name | {{VERSION_NAME}} |
-| Version code | {{VERSION_CODE}} |
-| Minimum API | {{MIN_API}} |
-| Target API | {{TARGET_API}} |
-| Architectures | {{ARCHITECTURES}} |
-| Permissions | `{{PERMISSION_LIST}}` — the whole list |
-| Download size | {{DOWNLOAD_SIZE}} per device, **not** the bundle size |
+| Application id | `com.gor903.echolocation` |
+| Version name | 1.0 |
+| Version code | 1 |
+| Minimum API | 26 |
+| Target API | 36 |
+| Architectures | arm64-v8a |
+| Permissions | `com.gor903.echolocation.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION (Android-Gradle auto-generated; INTERNET and ACCESS_NETWORK_STATE both confirmed absent)` — the whole list |
+| Download size | ~21.4 MB (22,479,733 bytes, universal estimate) per device, **not** the bundle size |
 
 Signing fingerprint to compare after upload:
 
 ```
-SHA-256: {{SHA256}}
-SHA-1:   {{SHA1}}
+SHA-256: 3A:B0:77:C4:B9:AF:A5:87:95:EB:15:A2:AC:70:64:8E:C0:06:1F:FE:D2:5D:17:89:33:F7:60:B3:46:B9:45:37
+SHA-1:   03:06:3A:CC:AB:69:44:40:37:02:E2:47:7C:C9:B4:B4:28:94:5C:53
 ```
 
-Read back with `keytool -printcert -jarfile Build/{{APP_SLUG}}.aab`. The
-owner must be `{{CERT_OWNER}}` — anything reading `CN=Android Debug` is
+Read back with `keytool -printcert -jarfile Build/Echolocation-1.0-1.aab`. The
+owner must be `CN=Gor Beglaryan, O=Gor903, C=AM` — anything reading `CN=Android Debug` is
 the wrong artifact.
 
 ## Before you open the console
@@ -66,16 +66,16 @@ the wrong artifact.
 
 | Field | Value |
 | --- | --- |
-| App name | `{{STORE_NAME}}` |
-| Default language | {{LOCALE}} |
+| App name | `Echolocation` |
+| Default language | en-US |
 | App or game | Game |
-| Free or paid | {{PRICE_ANSWER}} |
+| Free or paid | Free |
 
 Irreversible here, all three:
 
 - **Free → paid is one-way.** A free app can never become paid.
 - **The default language** sets the primary listing locale permanently.
-- **The application id** `{{APPLICATION_ID}}` is fixed by the first
+- **The application id** `com.gor903.echolocation` is fixed by the first
   upload and can never be changed or reused.
 
 Tick the declarations about developer-programme policies and US export
@@ -88,7 +88,7 @@ It ends up in the store address —
 permanent. Read it against the artifact rather than against memory:
 
 ```sh
-bundletool dump manifest --bundle=Build/{{APP_SLUG}}.aab | head -1   # package="…"
+bundletool dump manifest --bundle=Build/Echolocation-1.0-1.aab | head -1   # package="…"
 ```
 
 A single mistyped character has reached this field before. The upload
@@ -107,7 +107,7 @@ Paste the URL into **App content → Privacy policy**. It also goes into
 URL, and the listing one is easy to miss.
 
 ```
-{{PRIVACY_URL}}
+https://echolocation-privacy.gor-beglaryan-rw.workers.dev/
 ```
 
 The page must stay reachable after publication. A 404 here is grounds
@@ -115,11 +115,11 @@ for removal, not merely rejection.
 
 ### App access
 
-**{{APP_ACCESS}}**
+**All functionality is available without restriction from a clean install - no login, no account, no locked content, no credentials needed.**
 
 ### Ads
 
-**{{ADS_DECLARATION}}**
+**This app does not contain ads.**
 
 ### Content rating
 
@@ -127,32 +127,32 @@ Start the questionnaire. Email: the support address. Category: **Game**.
 
 | Question | Answer |
 | --- | --- |
-| Violence, blood, fear | {{Q_VIOLENCE}} |
-| Sexual content, nudity | {{Q_SEXUAL}} |
-| Profanity | {{Q_PROFANITY}} |
-| Drugs, alcohol, tobacco | {{Q_DRUGS}} |
-| Gambling and simulated gambling | {{Q_GAMBLING}} |
-| Real-money purchases | {{Q_PURCHASES}} |
-| Data sharing, location | {{Q_DATA}} |
-| User interaction, user-generated content | {{Q_SOCIAL}} |
+| Violence, blood, fear | None |
+| Sexual content, nudity | None |
+| Profanity | None |
+| Drugs, alcohol, tobacco | None |
+| Gambling and simulated gambling | None |
+| Real-money purchases | None |
+| Data sharing, location | None |
+| User interaction, user-generated content | None |
 
-Expected result: **{{EXPECTED_RATING}}**. Submit the questionnaire — the
+Expected result: **Everyone (PEGI 3 / equivalent)**. Submit the questionnaire — the
 rating is not applied until you do.
 
 ### Target audience and content
 
 | Field | Answer |
 | --- | --- |
-| Age groups | {{AGE_GROUPS}} |
-| Appeals to children by design | {{APPEALS_TO_CHILDREN}} |
+| Age groups | 13-15, 16-17, 18+ (13 and under deliberately excluded) |
+| Appeals to children by design | No |
 
 ### Data safety
 
 | Question | Answer |
 | --- | --- |
-| Does the app collect or share user data? | **{{COLLECTS_DATA}}** |
-| Encryption in transit | {{ENCRYPTION_ANSWER}} |
-| Deletion on request | {{DELETION_ANSWER}} |
+| Does the app collect or share user data? | **No** |
+| Encryption in transit | Not applicable - no network requests |
+| Deletion on request | Not applicable - nothing is collected or stored |
 
 Expected result: **No data collected** and **No data shared**.
 
@@ -160,28 +160,28 @@ Expected result: **No data collected** and **No data shared**.
 
 | Declaration | Answer |
 | --- | --- |
-| Advertising ID | **{{AD_ID_ANSWER}}** — `AD_ID` is not in the manifest |
-| Restricted permissions | {{RESTRICTED_PERMISSIONS}} |
-| Background location | {{Q_LOCATION}} |
-| Health, finance, government, news | {{Q_SPECIAL_CATEGORY}} |
+| Advertising ID | **Not used** — `AD_ID` is not in the manifest |
+| Restricted permissions | None (see Keep-at-hand table above) |
+| Background location | No |
+| Health, finance, government, news | No |
 
 ## Step 3 — Store listing
 
-**Main store listing → {{LOCALE}}.**
+**Main store listing → en-US.**
 
-App name — {{NAME_COUNT}} of 30 characters:
-
-```
-{{STORE_NAME}}
-```
-
-Short description — {{SHORT_COUNT}} of 80 characters:
+App name — 12 of 30 characters:
 
 ```
-{{SHORT_DESCRIPTION}}
+Echolocation
 ```
 
-Full description — {{FULL_COUNT}} of 4000 characters. Copy it from the
+Short description — 69 of 80 characters:
+
+```
+Voice a wave, hear the room, watch what you learned fade from memory.
+```
+
+Full description — 1514 of 4000 characters. Copy it from the
 fenced block in `store-listing.md`. It lives in exactly one file on
 purpose: two copies of a long block drift, and `check-listing.py`
 measures only that one.
@@ -198,9 +198,9 @@ Store settings:
 
 | Field | Value |
 | --- | --- |
-| App category | {{CATEGORY}} |
-| Tags | {{TAGS}} |
-| Support email | `{{SUPPORT_EMAIL}}` |
+| App category | Games -> Puzzle |
+| Tags | audio, exploration, relaxing, accessibility |
+| Support email | `gor.beglaryan.rw@gmail.com` |
 | Privacy policy | the URL from Step 2 — this field is separate |
 
 Run `python3 docs/publishing/check-listing.py` before pasting. It measures
@@ -221,11 +221,11 @@ install. Do it the same evening.
    an *upload* key and losing it stops being fatal — Google holds the
    distribution key from here on. Keep the upload key anyway: it is how
    every future release is authenticated.
-3. Upload `Build/{{APP_SLUG}}.aab`.
-4. Upload `Build/{{SYMBOLS_FILE}}` so crash traces deobfuscate. Without
+3. Upload `Build/Echolocation-1.0-1.aab`.
+4. Upload `Build/Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip` so crash traces deobfuscate. Without
    the symbols, crash stacks in the console are unreadable.
-5. Release name `{{VERSION_NAME}} ({{VERSION_CODE}})`. Release notes: the
-   block under **Release notes** in `store-listing.md` — {{NOTES_COUNT}}
+5. Release name `1.0 (1)`. Release notes: the
+   block under **Release notes** in `store-listing.md` — 220
    of the 500 characters allowed. The field arrives wrapped in `<en-US>`
    tags; paste between them and leave the tags.
 6. After processing, open **App integrity** and compare the **upload
@@ -236,7 +236,7 @@ install. Do it the same evening.
    the store link**, not by sideloading. That exercises the real
    signature and per-device delivery.
 
-Expect the download to be roughly {{DOWNLOAD_SIZE}}, not the bundle size.
+Expect the download to be roughly ~21.4 MB (22,479,733 bytes, universal estimate), not the bundle size.
 
 > A sideloaded debug-signed build of the same package blocks the Play
 > install with "another user has already installed an incompatible
@@ -279,9 +279,9 @@ says so.
 2. **Production → Create new release.** Promote the tested bundle rather
    than uploading a fresh one, so the artifact that ships is the
    artifact that was tested.
-3. Countries: all. The interface falls back to {{LANGUAGE}} for any
+3. Countries: all. The interface falls back to English for any
    unshipped locale, so no country gets a broken build.
-4. Rollout percentage: {{ROLLOUT}}.
+4. Rollout percentage: Recommend starting at 20% and ramping to 100% over the first week if no crash-rate spike appears in App quality — your call to make at that point, not fixed here.
 5. Submit for review.
 
 If the bundle is ever rebuilt before this step, the version code must be
@@ -289,7 +289,7 @@ higher. Bump it with the release script, never by hand.
 
 ## After launch
 
-- Keep {{PRIVACY_URL}} alive. A 404 there is grounds for removal.
+- Keep https://echolocation-privacy.gor-beglaryan-rw.workers.dev/ alive. A 404 there is grounds for removal.
 - Re-submit Data safety and the ads declaration the moment ads,
   analytics or leaderboards are added. Today's answers are true because
   of what is *not* in the build.
