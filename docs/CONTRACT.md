@@ -1,0 +1,128 @@
+# Contract — Echolocation
+
+Derived from `design/Echolocation_Game_Plan.pdf`, which is not edited.
+Scope here is **stage 1 (MVP)** only: phases 0, 2–5 of the ship-game
+skill — "one room with some objects to test," per the user's own framing,
+matching the design doc's own "First version (MVP)" section exactly.
+
+## 1. Genre and core loop
+
+Sound-first top-down exploration. No win/lose condition in v1 — the only
+question it answers is whether listening to a room feels good.
+
+Loop: move in the dark -> press voice -> a wave of 4 rings spreads, bends
+at corners, folds at walls, shadows behind objects -> each surface lights
+up the instant its echo returns *and* has line-of-sight to the player ->
+revealed surfaces hold, then fade, then forget -> voice again.
+
+## 2. Entities and rules — the pure logic layer
+
+- **Room** — one non-square polygon, 6–8 edges, at least one reflex
+  (inward) corner.
+- **Objects** — 5–8 per run, dropped at random non-overlapping positions
+  inside the room: box, table, round pillar, chair, shelf. Re-randomised
+  every run (no persistence).
+- **Player** — position, facing, walk speed, collision radius.
+- **Wave** — one per voice press: ~1500 rays, 4 connected ring strengths
+  (100/60/35/18%), travelling together. Each ray bounces off colliders,
+  loses 60% strength per bounce, is not drawn past 2 bounces, and dies at
+  life distance (1.5× room width).
+- **Reveal** — a surface point lights up at `t = 2 × distance ÷ waveSpeed`
+  after the voice, gated on a clear line of sight to the player at that
+  moment (occluded points stay dark even if a ray touched them).
+- **Memory** — per revealed point: Hold (4s, full) -> Fade (3s, to black)
+  -> Forgotten. A new echo resets the timer to full.
+- **Voice cooldown** — 0.5s between presses.
+
+Engine-free (`Core`, no engine reference): bounce-attenuation curve,
+life-distance cutoff, the memory state machine and its timer math, the
+cooldown gate, the echo return-time formula, and the non-overlapping
+random object-placement sampler (polygon + existing footprints in,
+accepted positions out). Everything that needs a physics query —
+ray-casting the wave, line-of-sight checks, rendering — is engine code by
+necessity and is tested in play mode instead.
+
+## 3. Screens and transitions
+
+- **Start** — "Echolocation", a start button, and a fixed line: headphones
+  required. First launch and every later launch look identical — nothing
+  persists.
+- **Gameplay** — the room, always-visible player silhouette, voice/move
+  controls.
+- **Pause** — overlay, resume or quit; reachable from gameplay only.
+
+No game-over, no menus beyond these, no settings screen in v1.
+
+## 4. Player-visible strings
+
+| Key | Text |
+| --- | --- |
+| `title` | Echolocation |
+| `start_button` | Start |
+| `headphones_notice` | Headphones required |
+| `pause_resume` | Resume |
+| `pause_quit` | Quit |
+
+Five strings. English only for v1; the localisation table (phase 6) is
+stage-3 scope, but the table itself is built now so no literal ships in
+presentation code.
+
+## 5. What the design documents do not say — resolved
+
+| Gap | Decision | Who |
+| --- | --- | --- |
+| Backgrounding/resume | Auto-pause on background (`OnApplicationPause`), stays paused on return — same as the explicit pause state | Agent (safest default) |
+| Screen rotation | Landscape, locked for now — matches the two-handed touch layout (joystick bottom-left, voice button bottom-right). **Reversible but expensive**; carried into the phase-1 batch for confirmation, not finalised here | Agent assumption, flagged open |
+| Progress on close/kill | None — v1 has no saving, by explicit scope. Each run starts fresh | Design doc (explicit) |
+| Sound mute | No in-game mute toggle in v1; respects system volume/silent switch only | Agent (safest default, logged as left out) |
+| First vs later launch | Identical — no persistence to differ on | Design doc (explicit) |
+| 3D audio technology | **Simplified for v1**: Unity's built-in spatial `AudioSource` (`spatialBlend = 1`, distance rolloff, an `AudioLowPassFilter` for distance/bounce dulling), not Steam Audio. The design doc treats "3D echo sound" as its own later stage (stage 4) in its own development-stage ordering, after room/movement, wave and reveal — stage 1 here covers room + wave + reveal + objects, which is exactly what was asked for. Steam Audio integration is deferred to stage 2 (Shape) if native spatialisation doesn't read as directional enough once played | Agent, logged as a deliberate scope cut |
+| Material-based echo timbre | Approximated with a per-object-type pitch/clip variant rather than Steam Audio's material/occlusion model | Agent, logged as a deliberate scope cut |
+
+## 6. Architecture, made concrete
+
+```
+Assets/
+  Core/      (no UnityEngine reference)
+    WaveMath.cs          bounce attenuation, life-distance cutoff, ring brightness
+    EchoTiming.cs        return-time formula
+    MemoryTimer.cs        Hold/Fade/Forgotten state machine
+    VoiceCooldown.cs      cooldown gate
+    ObjectPlacement.cs    non-overlapping random placement given room polygon + footprints
+  Game/
+    PlayerController.cs   move + voice via Input System, collision + bump sound
+    WaveSystem.cs          casts rays, bounces on Physics2D colliders, builds ring geometry per frame
+    WaveRenderer.cs        draws the 4 rings (LineRenderer/mesh), brightness per part
+    EchoScheduler.cs       per surface sample point: return time + line-of-sight -> fires reveal + audio
+    SurfaceMemory.cs        per-point grey/fade rendering driven by Core.MemoryTimer
+    EchoAudio.cs            spatial AudioSource per echo, distance/bounce -> volume + low-pass
+    RoomBuilder.cs          builds the room polygon, drops objects via Core.ObjectPlacement
+    CameraRig.cs            fixed top-down, orthographic, north-up
+  Editor/
+    ReleaseTool.cs          Apply/Verify/Build, menu + CLI entry points (phase 7, stubbed now)
+  Tests/
+    EditMode/               Core unit tests
+    PlayMode/               scene boots, move+voice+reveal+forget observed over time
+```
+
+`Core` has zero `UnityEngine` references and compiles standalone — this is
+the phase-2 gate. `WaveSystem`/`EchoScheduler` own the physics queries and
+are tested in play mode per phase 5.
+
+## 7. Non-goals for v1 (stage 1)
+
+Matches the design doc's own "not in this version" list, plus the audio
+simplification above: no levels, enemies, goals, story, extra menus,
+saving, voice variation, controller/vibration feedback, or Steam Audio
+material modelling. Multiple rooms and a tuning-values settings UI are
+also out — the tuning values exist as one `ScriptableObject` so they can
+still be edited between runs, per the skill's "settings are code" rule.
+
+## 8. Open decisions requiring a human
+
+None block stage 1 — it proceeds without asking, per the skill. Batched
+for the phase-1 gate (before any real build): orientation lock (see §5),
+plus the five irreversible decisions (name, application id, monetisation,
+signing key, default store language) and the two expensive-but-reversible
+ones (min API, orientation) — research for these happens in the gaps of
+stage 1/2 and arrives as one proposal, not an interview.
