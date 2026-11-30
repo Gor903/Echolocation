@@ -68,4 +68,4 @@ a separate takedown trigger from the name-collision risk above.
 
 ## Corrections
 
-(none yet)
+- 2026-11-30: the first release build omitted `EditorUserBuildSettings.androidCreateSymbols`, so no symbols archive was produced for Play Console's native-crash deobfuscation. Added `AndroidCreateSymbols.Public` to `ReleaseTool.ApplyRelease()` plus a `VerifyRelease()` preflight check, rebuilt. `Build/Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip` now exists alongside the AAB; cert owner and permission list re-verified unchanged after the rebuild.

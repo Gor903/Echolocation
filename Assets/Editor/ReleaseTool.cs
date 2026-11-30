@@ -228,6 +228,12 @@ namespace EchoLocation.EditorTools
 
             PlayerSettings.Android.useCustomKeystore = false; // set only by ApplyReleaseSigning, never left dangling
 
+            // Play Console can deobfuscate native (il2cpp/libunity) crash
+            // stacks if a matching symbols archive is uploaded alongside the
+            // bundle. "Public" is the minimal symbol set sufficient for that -
+            // "Debugging" is full local-debug symbols and far larger.
+            EditorUserBuildSettings.androidCreateSymbols = AndroidCreateSymbols.Public;
+
             EditorBuildSettings.scenes = new[]
             {
                 new EditorBuildSettingsScene("Assets/Scenes/Start.unity", true),
@@ -300,6 +306,11 @@ namespace EchoLocation.EditorTools
             if (scenes.Length != 2 || !scenes[0].path.EndsWith("Start.unity") || !scenes[1].path.EndsWith("Gameplay.unity"))
             {
                 problems.Add("build scene list is not exactly [Start.unity, Gameplay.unity]");
+            }
+
+            if (EditorUserBuildSettings.androidCreateSymbols == AndroidCreateSymbols.Disabled)
+            {
+                problems.Add("androidCreateSymbols is Disabled - Play Console cannot deobfuscate a native crash without the symbols archive");
             }
 
             return problems;

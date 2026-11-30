@@ -9,3 +9,5 @@ UserSettings/
 /.claude/  # symlinks into _shared, not this project's own content
 Assets/InitTestScene*.unity*  # Unity's PlayMode test-runner temp scene, leaks in if a run is killed mid-test
 __pycache__/
+.utmp/  # IL2CPP native-build temp dir, leaks outside Library/ on some runs
+/build/  # Gradle output leaked here by a build killed mid-run; real output is /Build/ (capital)
