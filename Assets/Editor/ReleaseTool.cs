@@ -188,6 +188,53 @@ namespace EchoLocation.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        // Same settings as CIBuildRelease but forces an .apk instead of an
+        // .aab, for sideloading onto a real device/emulator: a plain APK can
+        // be adb-installed directly, unlike an AAB. Debug-signed is fine
+        // here since it never leaves the local machine.
+        public static void CIBuildReleaseApkForLocalTesting()
+        {
+            ApplyRelease();
+            EditorUserBuildSettings.buildAppBundle = false;
+            bool signed = ApplySigning();
+            Directory.CreateDirectory(OutputDir);
+
+            string version = PlayerSettings.bundleVersion;
+            int code = PlayerSettings.Android.bundleVersionCode;
+            string path = Path.Combine(OutputDir, $"Echolocation-{version}-{code}-localtest.apk");
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/Start.unity", "Assets/Scenes/Gameplay.unity" },
+                locationPathName = path,
+                target = BuildTarget.Android,
+                targetGroup = BuildTargetGroup.Android,
+                options = BuildOptions.None,
+            };
+
+            BuildReport report;
+            try
+            {
+                report = BuildPipeline.BuildPlayer(options);
+            }
+            finally
+            {
+                ClearSigning();
+                EditorUserBuildSettings.buildAppBundle = true; // restore release default
+            }
+
+            var summary = report.summary;
+            if (summary.result != BuildResult.Succeeded)
+            {
+                Fail($"build result {summary.result}, errors {summary.totalErrors}");
+                return;
+            }
+
+            double megabytes = new FileInfo(path).Length / (1024.0 * 1024.0);
+            Debug.Log($"Echolocation local-test apk: built {path}, {megabytes:F1} MB, signed={signed}");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         // Bumps Android bundleVersionCode by exactly one and writes
         // ProjectSettings.asset - phases.md's "up only", never edited by
         // hand. Call before every upload after the first.
@@ -215,6 +262,14 @@ namespace EchoLocation.EditorTools
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26; // docs/DECISIONS.md, house default
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+
+            // Explicit, not ambient: both of these are scripting-API settings
+            // that persist in ProjectSettings.asset once touched by any build
+            // (including a local debug build), so leaving them unset here
+            // means a release build could silently inherit whatever a prior
+            // debug session left behind instead of the real release config.
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Minimal);
 
             // "Landscape, locked" (docs/DECISIONS.md) means a single fixed
             // orientation, not auto-rotation between the two landscapes -
@@ -311,6 +366,15 @@ namespace EchoLocation.EditorTools
             if (EditorUserBuildSettings.androidCreateSymbols == AndroidCreateSymbols.Disabled)
             {
                 problems.Add("androidCreateSymbols is Disabled - Play Console cannot deobfuscate a native crash without the symbols archive");
+            }
+
+            if (!PlayerSettings.stripEngineCode)
+            {
+                problems.Add("stripEngineCode is off - a prior local debug build likely left this disabled");
+            }
+            if (PlayerSettings.GetManagedStrippingLevel(NamedBuildTarget.Android) == ManagedStrippingLevel.Disabled)
+            {
+                problems.Add("managedStrippingLevel is Disabled - a prior local debug build likely left this disabled");
             }
 
             return problems;
