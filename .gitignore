@@ -8,3 +8,4 @@ UserSettings/
 *.slnx
 /.claude/  # symlinks into _shared, not this project's own content
 Assets/InitTestScene*.unity*  # Unity's PlayMode test-runner temp scene, leaks in if a run is killed mid-test
+__pycache__/
