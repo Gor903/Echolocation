@@ -68,7 +68,7 @@ namespace EchoLocation.EditorTools
 
             var title = CreateText(canvasGo.transform, "Title", new Vector2(0, 150), 64);
             var headphones = CreateText(canvasGo.transform, "Headphones", new Vector2(0, 50), 32);
-            var startButton = CreateButton(canvasGo.transform, "StartButton", new Vector2(0, -150), new Vector2(300, 100), "Start");
+            var startButton = CreateButton(canvasGo.transform, "StartButton", new Vector2(0, -150), new Vector2(300, 100), Strings.Get(StringKey.StartButton));
 
             var startScreenGo = new GameObject("StartScreen", typeof(StartScreen));
             var startScreen = startScreenGo.GetComponent<StartScreen>();
@@ -266,8 +266,8 @@ namespace EchoLocation.EditorTools
             panelRect.offsetMax = Vector2.zero;
             panelGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.75f);
 
-            var resumeButton = CreateButton(panelGo.transform, "ResumeButton", new Vector2(0, 40), new Vector2(300, 90), "Resume");
-            var quitButton = CreateButton(panelGo.transform, "QuitButton", new Vector2(0, -80), new Vector2(300, 90), "Quit");
+            var resumeButton = CreateButton(panelGo.transform, "ResumeButton", new Vector2(0, 40), new Vector2(300, 90), Strings.Get(StringKey.PauseResume));
+            var quitButton = CreateButton(panelGo.transform, "QuitButton", new Vector2(0, -80), new Vector2(300, 90), Strings.Get(StringKey.PauseQuit));
 
             var overlayGo = new GameObject("PauseOverlay", typeof(PauseOverlay));
             var overlay = overlayGo.GetComponent<PauseOverlay>();

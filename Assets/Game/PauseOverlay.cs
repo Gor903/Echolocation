@@ -16,8 +16,8 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
-            if (resumeText != null) resumeText.text = Strings.PauseResume;
-            if (quitText != null) quitText.text = Strings.PauseQuit;
+            if (resumeText != null) resumeText.text = Strings.Get(StringKey.PauseResume);
+            if (quitText != null) quitText.text = Strings.Get(StringKey.PauseQuit);
             if (resumeButton != null) resumeButton.onClick.AddListener(Resume);
             if (quitButton != null) quitButton.onClick.AddListener(Quit);
             SetVisible(false);

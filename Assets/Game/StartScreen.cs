@@ -12,8 +12,8 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
-            if (titleText != null) titleText.text = Strings.Title;
-            if (headphonesText != null) headphonesText.text = Strings.HeadphonesNotice;
+            if (titleText != null) titleText.text = Strings.Get(StringKey.Title);
+            if (headphonesText != null) headphonesText.text = Strings.Get(StringKey.HeadphonesNotice);
             if (startButton != null) startButton.onClick.AddListener(OnStartClicked);
         }
 

@@ -1,61 +1,71 @@
-# Irreversible decisions — {{GAME}}
+# Irreversible decisions — Echolocation
 
-> Template, phase 1. These five are fixed once the app is first
-> uploaded. The gate is the human confirming them in writing; this file
-> records what they confirmed and when, so the reasoning survives the
-> conversation it was decided in.
-
-Confirmed by {{CONFIRMED_BY}} on {{CONFIRMED_DATE}}.
+Confirmed by Gor Beglaryan on 2026-11-30, via one batched approval over the
+MVP build (not a per-item interview — see ship-game `SKILL.md`'s
+four-touchpoint design).
 
 | # | Decision | Value | Reversible? |
 | --- | --- | --- | --- |
-| 1 | App name | {{STORE_NAME}} | hard after publication, impossible after a rights complaint |
-| 2 | Application id | `{{APPLICATION_ID}}` | never, once uploaded |
-| 3 | Monetisation | {{PRICE_ANSWER}} | paid → free only |
-| 4 | Signing key | `{{KEY_ALIAS}}`, {{CERT_OWNER}} | no key, no updates, ever |
-| 5 | Default store language | {{LOCALE}} | never |
+| 1 | App name | Echolocation | hard after publication, impossible after a rights complaint |
+| 2 | Application id | `com.gor903.echolocation` | never, once uploaded |
+| 3 | Monetisation | Free, no ads, no IAP | paid → free only |
+| 4 | Signing key | alias `echolocation`, `CN=Gor Beglaryan, O=Gor903, C=AM` | no key, no updates, ever |
+| 5 | Default store language | English (US), no other locales for v1 | never |
 
 Two more are reversible on paper and expensive in practice, so they were
 settled here as well:
 
 | Decision | Value | Why it is settled early |
 | --- | --- | --- |
-| Minimum API | {{MIN_API}} | decides required icon formats and available platform features |
-| Orientation | {{ORIENTATION}} | decides the whole UI layout and every screenshot's aspect ratio |
+| Minimum API | 26 (target 36) | house default across the catalogue — Unity 6000.6's enum starts at 26, adaptive icons are native from there; Play requires target 36 of new submissions since 31 Aug 2026 |
+| Orientation | Landscape, locked | matches the MVP's two-handed touch layout; already built this way |
 
 ## Name collision research
 
-{{NAME_RESEARCH_METHOD}}
-
-> State exactly which stores and which registries were searched, and by
-> what means — and then state plainly what was **not** done. Finding
-> nothing in store search is not a trademark search, and the difference
-> is the entire value of this section. A takedown after publication
-> arrives when the application id is already fixed.
+Store search via WebSearch against Google Play, Apple App Store, and Steam
+for "Echolocation" as a game title, plus a general web search for
+"Echolocation" in a trademark/commercial-software context. **This is store
+search, not a trademark registry search** — no USPTO/WIPO/national registry
+was queried, and none is available to an agent. The difference matters: a
+takedown risk from an unregistered but prior same-genre use would not show
+up in a registry search either way.
 
 ### Rejected candidates
 
-| Candidate | Collided with |
-| --- | --- |
-| {{REJECTED_NAME}} | {{COLLISION}} |
+None — no alternative name was adopted. The risk below was presented and
+accepted, not avoided.
 
 ### Selected
 
-{{NAME_RATIONALE}}
+"Echolocation" kept as-is, with the collision risk explicitly accepted by
+the human rather than worked around:
+
+- An exact-name, same-genre app ("Echolocation Game2D",
+  `com.ISUCC.EcholocationGame`) existed on Google Play and was removed
+  8 Mar 2024 — gone, but a prior same-name/same-genre listing is a real
+  signal, not a cleared one; the original developer could resubmit, and
+  Play's duplicate-content/impersonation checks are not guaranteed to treat
+  a delisted app as irrelevant.
+- No bare "Echolocation" title currently live on Steam or the App Store,
+  but the word is heavily reused as a qualifier by live same-genre
+  competitors (Stifled – *Echolocation Horror Mystery*, Muffled Warfare –
+  *Echolocation Shooter*, ECHOLOCAUTION), meaning it reads as a generic
+  genre descriptor in this space rather than a distinctive mark — weak
+  trademark footing in both directions, but also a crowded keyword.
+- No registered trademark surfaced for "Echolocation" itself in an informal
+  web search (not a registry search, see above).
+
+Alternatives researched and offered, not taken: "Echo Fade" (names the
+fade/memory mechanic directly), "Afterglow: An Echolocation Game" (keeps the
+keyword as a subtitle, pattern-matches every live competitor's naming).
 
 ### Listing keyword warning
 
-{{KEYWORD_WARNING}}
-
-> If the genre's well-known name is also someone's trademark, note the
-> cap here and set `KEYWORD_CAPS` in `publishing/check-listing.py` to
-> match. Repeating it through a listing is what triggers takedowns.
+"Echolocation" is a generic genre descriptor, reused across this field —
+set `KEYWORD_CAPS` in `publishing/check-listing.py` so the store listing
+doesn't repeat it enough times to itself read as keyword-stuffing, which is
+a separate takedown trigger from the name-collision risk above.
 
 ## Corrections
 
-> Append, never rewrite. A decision that changed and the reason it
-> changed — a minimum API raised, a name adjusted before first upload.
-> After the first upload nothing in the table above can be corrected at
-> all, and this section stops being possible.
-
-{{CORRECTIONS}}
+(none yet)
