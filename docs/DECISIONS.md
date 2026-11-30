@@ -66,6 +66,25 @@ set `KEYWORD_CAPS` in `publishing/check-listing.py` so the store listing
 doesn't repeat it enough times to itself read as keyword-stuffing, which is
 a separate takedown trigger from the name-collision risk above.
 
+## Publication
+
+Published to the **Internal testing** track on Google Play Console on
+2026-11-30 (release "1 (1.0)", application id `com.gor903.echolocation`,
+version code 1). Tester list: the existing `InternalTesting` email list
+(shared across the account's games), containing exactly
+`gor.beglaryan.rw@gmail.com` and no one else — confirmed before selecting
+it. Native debug symbols (`Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip`)
+attached to the release. One non-blocking warning noted by Console: no
+ProGuard/R8 deobfuscation file — not applicable, this project does not use
+Java-side obfuscation. Privacy policy deployed and live at
+`https://echolocation-privacy.gor-beglaryan-rw.workers.dev/` before
+publishing.
+
+Two items the account's own process reserves for a human and which remain
+open: the signing key has not yet been copied to a second, off-machine
+disk; no real-device install/play session has happened yet (`adb devices`
+has been empty throughout this project).
+
 ## Corrections
 
 - 2026-11-30: the first release build omitted `EditorUserBuildSettings.androidCreateSymbols`, so no symbols archive was produced for Play Console's native-crash deobfuscation. Added `AndroidCreateSymbols.Public` to `ReleaseTool.ApplyRelease()` plus a `VerifyRelease()` preflight check, rebuilt. `Build/Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip` now exists alongside the AAB; cert owner and permission list re-verified unchanged after the rebuild.
