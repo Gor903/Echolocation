@@ -1,0 +1,9 @@
+Library/
+Temp/
+Obj/
+Build/
+Logs/
+UserSettings/
+*.csproj
+*.slnx
+/.claude/  # symlinks into _shared, not this project's own content
