@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
@@ -14,12 +15,18 @@ namespace EchoLocation.EditorTools
     public static class ReleaseTool
     {
         private const string MvpApplicationId = "com.example.echolocation.mvp";
+        private const string ReleaseApplicationId = "com.gor903.echolocation"; // docs/DECISIONS.md #2 - fixed forever by the first upload
         private const string OutputDir = "Build";
 
         private const string EnvKeystore = "ECHO_MVP_KEYSTORE";
         private const string EnvKeystorePass = "ECHO_MVP_KEYSTORE_PASS";
         private const string EnvAlias = "ECHO_MVP_KEY_ALIAS";
         private const string EnvAliasPass = "ECHO_MVP_KEY_PASS";
+
+        private const string ReleaseEnvKeystore = "ECHOLOCATION_KEYSTORE";
+        private const string ReleaseEnvKeystorePass = "ECHOLOCATION_KEYSTORE_PASS";
+        private const string ReleaseEnvAlias = "ECHOLOCATION_KEY_ALIAS";
+        private const string ReleaseEnvAliasPass = "ECHOLOCATION_KEY_PASS";
 
         public static void CIApply()
         {
@@ -97,9 +104,253 @@ namespace EchoLocation.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        // ---- Stage 3 release: real id, real key, AAB -----------------
+
+        public static void CIApplyRelease()
+        {
+            ApplyRelease();
+            Debug.Log("ReleaseTool.CIApplyRelease complete.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        public static void CIVerifyRelease()
+        {
+            var problems = VerifyRelease();
+            if (problems.Count > 0)
+            {
+                foreach (var p in problems) Debug.LogError($"Echolocation release preflight: {p}");
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+                return;
+            }
+            Debug.Log("ReleaseTool.CIVerifyRelease: clean.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        public static void CIBuildRelease()
+        {
+            ApplyRelease();
+            var problems = VerifyRelease();
+            if (problems.Count > 0)
+            {
+                foreach (var p in problems) Debug.LogError($"Echolocation release preflight: {p}");
+                Fail("project is not ready for the release build");
+                return;
+            }
+
+            bool signed = ApplyReleaseSigning(out string signingProblem);
+            if (!signed && signingProblem != null)
+            {
+                Fail(signingProblem);
+                return;
+            }
+
+            Directory.CreateDirectory(OutputDir);
+
+            string version = PlayerSettings.bundleVersion;
+            int code = PlayerSettings.Android.bundleVersionCode;
+            string suffix = signed ? "" : "-UNSIGNED";
+            string path = Path.Combine(OutputDir, $"Echolocation-{version}-{code}{suffix}.aab");
+
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { "Assets/Scenes/Start.unity", "Assets/Scenes/Gameplay.unity" },
+                locationPathName = path,
+                target = BuildTarget.Android,
+                targetGroup = BuildTargetGroup.Android,
+                options = BuildOptions.None,
+            };
+
+            BuildReport report;
+            try
+            {
+                report = BuildPipeline.BuildPlayer(options);
+            }
+            finally
+            {
+                ClearReleaseSigning();
+            }
+
+            var summary = report.summary;
+            if (summary.result != BuildResult.Succeeded)
+            {
+                Fail($"build result {summary.result}, errors {summary.totalErrors}");
+                return;
+            }
+
+            double megabytes = new FileInfo(path).Length / (1024.0 * 1024.0);
+            Debug.Log($"Echolocation release: built {path}, {megabytes:F1} MB, {summary.totalTime.TotalMinutes:F1} min, signed={signed}");
+
+            if (!signed)
+            {
+                Debug.LogWarning($"Echolocation release: UNSIGNED - set {ReleaseEnvKeystore}/{ReleaseEnvKeystorePass}/{ReleaseEnvAlias}/{ReleaseEnvAliasPass} and rebuild before this ever reaches Console.");
+            }
+
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        // Bumps Android bundleVersionCode by exactly one and writes
+        // ProjectSettings.asset - phases.md's "up only", never edited by
+        // hand. Call before every upload after the first.
+        public static void CIBumpVersionCode()
+        {
+            int next = PlayerSettings.Android.bundleVersionCode + 1;
+            PlayerSettings.Android.bundleVersionCode = next;
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Echolocation: bundleVersionCode bumped to {next}.");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        private static void ApplyRelease()
+        {
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, ReleaseApplicationId);
+            PlayerSettings.productName = "Echolocation";
+            PlayerSettings.companyName = "Gor903";
+            PlayerSettings.bundleVersion = "1.0";
+            PlayerSettings.Android.bundleVersionCode = Mathf.Max(1, PlayerSettings.Android.bundleVersionCode);
+
+            EditorUserBuildSettings.buildAppBundle = true; // AAB - stage 3 is for the store
+            EditorUserBuildSettings.development = false;
+
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel36;
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26; // docs/DECISIONS.md, house default
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+
+            // "Landscape, locked" (docs/DECISIONS.md) means a single fixed
+            // orientation, not auto-rotation between the two landscapes -
+            // the MVP used AutoRotation; this is a correction, recorded in
+            // DECISIONS.md's Corrections section.
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = false;
+            PlayerSettings.allowedAutorotateToLandscapeRight = false;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+
+            PlayerSettings.Android.useCustomKeystore = false; // set only by ApplyReleaseSigning, never left dangling
+
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene("Assets/Scenes/Start.unity", true),
+                new EditorBuildSettingsScene("Assets/Scenes/Gameplay.unity", true),
+            };
+        }
+
+        private static List<string> VerifyRelease()
+        {
+            var problems = new List<string>();
+
+            string androidId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            if (androidId != ReleaseApplicationId)
+            {
+                problems.Add($"Android applicationIdentifier is '{androidId}', expected release id '{ReleaseApplicationId}'");
+            }
+            if (!EditorUserBuildSettings.buildAppBundle)
+            {
+                problems.Add("buildAppBundle is false - the release build must produce an AAB");
+            }
+            if (PlayerSettings.Android.targetSdkVersion != AndroidSdkVersions.AndroidApiLevel36)
+            {
+                problems.Add($"targetSdkVersion is {PlayerSettings.Android.targetSdkVersion}, expected 36");
+            }
+            if (PlayerSettings.Android.minSdkVersion != AndroidSdkVersions.AndroidApiLevel26)
+            {
+                problems.Add($"minSdkVersion is {PlayerSettings.Android.minSdkVersion}, expected 26");
+            }
+            if (PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) != ScriptingImplementation.IL2CPP)
+            {
+                problems.Add("scripting backend is not IL2CPP");
+            }
+            if (EditorUserBuildSettings.development)
+            {
+                problems.Add("development build is on");
+            }
+            if (PlayerSettings.defaultInterfaceOrientation != UIOrientation.LandscapeLeft)
+            {
+                problems.Add($"defaultInterfaceOrientation is {PlayerSettings.defaultInterfaceOrientation}, expected LandscapeLeft (locked)");
+            }
+            if (PlayerSettings.allowedAutorotateToPortrait || PlayerSettings.allowedAutorotateToLandscapeRight)
+            {
+                problems.Add("orientation is not fully locked - an autorotate flag is still enabled");
+            }
+
+            const string manifestPath = "Assets/Plugins/Android/AndroidManifest.xml";
+            if (!File.Exists(manifestPath))
+            {
+                problems.Add($"{manifestPath} is missing - its absence silently restores the INTERNET/ACCESS_NETWORK_STATE permissions Unity adds by default");
+            }
+
+            string manifestText = File.Exists(manifestPath) ? File.ReadAllText(manifestPath) : "";
+            if (!manifestText.Contains("UnityPlayerGameActivity") || !manifestText.Contains("LAUNCHER"))
+            {
+                problems.Add($"{manifestPath} does not declare the LAUNCHER activity - the app would install with no icon and no way to start");
+            }
+
+            string manifestJsonPath = "Packages/manifest.json";
+            if (File.Exists(manifestJsonPath) && File.ReadAllText(manifestJsonPath).Contains("com.unity.pipeline"))
+            {
+                problems.Add("Packages/manifest.json still references com.unity.pipeline - that live-editor bridge must never ship in a release build");
+            }
+
+            if (Directory.Exists("Assets/Resources"))
+            {
+                problems.Add("Assets/Resources exists - everything under it is forced into the build regardless of use");
+            }
+
+            var scenes = EditorBuildSettings.scenes;
+            if (scenes.Length != 2 || !scenes[0].path.EndsWith("Start.unity") || !scenes[1].path.EndsWith("Gameplay.unity"))
+            {
+                problems.Add("build scene list is not exactly [Start.unity, Gameplay.unity]");
+            }
+
+            return problems;
+        }
+
+        private static bool ApplyReleaseSigning(out string problem)
+        {
+            problem = null;
+            string keystore = Environment.GetEnvironmentVariable(ReleaseEnvKeystore);
+            string keystorePass = Environment.GetEnvironmentVariable(ReleaseEnvKeystorePass);
+            string alias = Environment.GetEnvironmentVariable(ReleaseEnvAlias);
+            string aliasPass = Environment.GetEnvironmentVariable(ReleaseEnvAliasPass);
+
+            if (string.IsNullOrEmpty(keystore) || string.IsNullOrEmpty(keystorePass) ||
+                string.IsNullOrEmpty(alias) || string.IsNullOrEmpty(aliasPass))
+            {
+                ClearReleaseSigning();
+                return false; // produces a filename nobody can mistake for a real one: -UNSIGNED
+            }
+
+            if (!File.Exists(keystore))
+            {
+                problem = $"keystore {keystore} not found";
+                return false;
+            }
+
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = Path.GetFullPath(keystore);
+            PlayerSettings.Android.keystorePass = keystorePass;
+            PlayerSettings.Android.keyaliasName = alias;
+            PlayerSettings.Android.keyaliasPass = aliasPass;
+            return true;
+        }
+
+        private static void ClearReleaseSigning()
+        {
+            PlayerSettings.Android.keystorePass = "";
+            PlayerSettings.Android.keyaliasPass = "";
+        }
+
+        // ---- Stage 1 MVP (throwaway) -----------------------------------
+
         private static void Apply()
         {
-            PlayerSettings.applicationIdentifier = MvpApplicationId;
+            // The generic PlayerSettings.applicationIdentifier setter writes
+            // under whatever the *active* build target happens to be (here,
+            // Standalone) - it does not touch Android at all unless the
+            // editor's active platform is already Android. The per-group
+            // setter is the only reliable way to set it headlessly without
+            // switching the active build target first.
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, MvpApplicationId);
             PlayerSettings.productName = "Echolocation MVP";
             PlayerSettings.companyName = "Gor903";
             PlayerSettings.bundleVersion = "0.1";
@@ -109,8 +360,8 @@ namespace EchoLocation.EditorTools
             EditorUserBuildSettings.development = false;
 
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel36;
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
-            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26; // house default, ACCOUNT.md
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64; // ARM64 only - halves cold-build time
 
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -130,9 +381,10 @@ namespace EchoLocation.EditorTools
         {
             var problems = new List<string>();
 
-            if (PlayerSettings.applicationIdentifier != MvpApplicationId)
+            string androidId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            if (androidId != MvpApplicationId)
             {
-                problems.Add($"applicationIdentifier is '{PlayerSettings.applicationIdentifier}', expected throwaway id '{MvpApplicationId}'");
+                problems.Add($"Android applicationIdentifier is '{androidId}', expected throwaway id '{MvpApplicationId}'");
             }
             if (EditorUserBuildSettings.buildAppBundle)
             {
@@ -142,7 +394,7 @@ namespace EchoLocation.EditorTools
             {
                 problems.Add($"targetSdkVersion is {PlayerSettings.Android.targetSdkVersion}, expected 36");
             }
-            if (PlayerSettings.GetScriptingBackend(BuildTargetGroup.Android) != ScriptingImplementation.IL2CPP)
+            if (PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android) != ScriptingImplementation.IL2CPP)
             {
                 problems.Add("scripting backend is not IL2CPP");
             }
