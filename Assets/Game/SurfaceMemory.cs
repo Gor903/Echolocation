@@ -15,6 +15,12 @@ namespace EchoLocation.Game
         public TuningAsset tuning;
         public RoomBuilder room;
 
+        // Assigned by SceneBuilder from Assets/Materials/VertexColorUnlit.mat.
+        // See the comment on WaveRenderer.material - Shader.Find at runtime
+        // is not safe once the shader isn't referenced by any serialized
+        // asset, because release-build shader stripping drops it.
+        public Material material;
+
         private MemoryTimer[] _timers;
         private float _lastClockNow;
         private Mesh _mesh;
@@ -28,7 +34,7 @@ namespace EchoLocation.Game
         {
             _mesh = new Mesh { name = "SurfaceMemoryMesh" };
             GetComponent<MeshFilter>().mesh = _mesh;
-            GetComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Sprites/Default"));
+            GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         public void Initialize()

@@ -16,10 +16,12 @@ namespace EchoLocation.EditorTools
     public static class SceneBuilder
     {
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
+        private const string VertexColorMaterialPath = "Assets/Materials/VertexColorUnlit.mat";
 
         public static void CIBuildScenes()
         {
             var tuning = LoadOrCreateTuning();
+            LoadOrCreateVertexColorMaterial();
 
             BuildStartScene();
             BuildGameplayScene(tuning);
@@ -44,6 +46,22 @@ namespace EchoLocation.EditorTools
             var asset = ScriptableObject.CreateInstance<TuningAsset>();
             AssetDatabase.CreateAsset(asset, TuningAssetPath);
             return asset;
+        }
+
+        // A real asset, not a runtime Shader.Find: a shader unreferenced by
+        // any serialized asset is stripped from a release build, and
+        // Shader.Find then returns null on device even though it works in
+        // the Editor. WaveRenderer and SurfaceMemory both take this material
+        // instead of constructing their own at Awake().
+        private static Material LoadOrCreateVertexColorMaterial()
+        {
+            Directory.CreateDirectory("Assets/Materials");
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(VertexColorMaterialPath);
+            if (existing != null) return existing;
+
+            var mat = new Material(Shader.Find("Sprites/Default"));
+            AssetDatabase.CreateAsset(mat, VertexColorMaterialPath);
+            return mat;
         }
 
         private static void BuildStartScene()
@@ -94,6 +112,7 @@ namespace EchoLocation.EditorTools
 
         private static void BuildGameplayScene(TuningAsset tuning)
         {
+            var vertexColorMat = LoadOrCreateVertexColorMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -124,11 +143,13 @@ namespace EchoLocation.EditorTools
             waveRenderer.tuning = tuning;
             waveRenderer.waveSystem = waveSystem;
             waveRenderer.room = room;
+            waveRenderer.material = vertexColorMat;
 
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
             surfaceMemory.tuning = tuning;
             surfaceMemory.room = room;
+            surfaceMemory.material = vertexColorMat;
 
             var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
             var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
