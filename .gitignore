@@ -20,3 +20,6 @@ __pycache__/
 
 # Gradle output leaked here by a build killed mid-run; real output is /Build/ (capital)
 /build/
+
+# local wrangler CLI cache, not project content
+.wrangler/
