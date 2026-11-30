@@ -16,6 +16,7 @@ namespace EchoLocation.Game
         public RoomBuilder room;
 
         private MemoryTimer[] _timers;
+        private float _lastClockNow;
         private Mesh _mesh;
         private readonly List<Vector3> _verts = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
@@ -37,6 +38,7 @@ namespace EchoLocation.Game
             {
                 _timers[i] = new MemoryTimer(tuning.holdSeconds, tuning.fadeSeconds);
             }
+            _lastClockNow = ClockDriver.EchoClock.Now;
         }
 
         public void Reveal(int sampleIndex)
@@ -49,7 +51,9 @@ namespace EchoLocation.Game
 
         public void Update()
         {
-            float dt = Time.deltaTime;
+            float now = ClockDriver.EchoClock.Now;
+            float dt = now - _lastClockNow;
+            _lastClockNow = now;
             RevealedCount = 0;
             for (int i = 0; i < _timers.Length; i++)
             {
