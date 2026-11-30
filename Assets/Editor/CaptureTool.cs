@@ -10,41 +10,90 @@ namespace EchoLocation.EditorTools
 {
     // Headless frame capture: scenes are never hand-authored, so this is also
     // how phase 4/8 prove the picture matches the design, not just the tests.
+    //
+    // CIShotSet/CIBuildScreenshots below toggle EditorApplication.isPlaying
+    // from a plain -executeMethod run. Confirmed on this machine (30 Nov
+    // 2026): that toggle can hang indefinitely under -batchmode -nographics
+    // with no log output and pegged CPU - no play-mode frame ever completes.
+    // The PlayMode test runner (-runTests -testPlatform PlayMode) does NOT
+    // have this problem, since EditMode/PlayMode tests pass reliably through
+    // it (69/12 green). Assets/Tests/PlayMode/ScreenshotCapture.cs is the
+    // actual phase-8 screenshot path for that reason - it reuses the proven
+    // test-runner harness instead of this class's manual toggle. Left here
+    // for reference/future debugging, not as a working entry point.
     public static class CaptureTool
     {
         private struct Step
         {
             public string Name;
-            public Action Apply;
+            public Action Apply; // null for "just wait a tick and shoot"
         }
 
+        private struct Group
+        {
+            public string ScenePath;
+            public Queue<Step> Steps;
+        }
+
+        private static Queue<Group> _groups;
         private static Queue<Step> _steps;
         private static int _tickInStep;
         private static int _framesWaited;
         private static PlayerController _player;
         private static WaveSystem _waveSystem;
+        private static string _outDir;
 
-        public static void CIShotSet()
+        public static void CIShotSet() => Run(outDir: Path.Combine("Logs", "shots"));
+
+        // Phase 8: the same captures, written into the submission pack
+        // instead of Logs/shots - one command regenerates the whole set.
+        public static void CIBuildScreenshots() => Run(outDir: Path.Combine("docs", "publishing", "art", "screenshots"));
+
+        private static void Run(string outDir)
         {
-            EditorSceneManager.OpenScene("Assets/Scenes/Gameplay.unity");
+            _outDir = outDir;
 
-            _steps = new Queue<Step>();
-            _steps.Enqueue(new Step { Name = "gameplay_0_start", Apply = () => DebugSeams.AdvanceClock(0f) });
-            _steps.Enqueue(new Step
+            var startSteps = new Queue<Step>();
+            startSteps.Enqueue(new Step { Name = "store_0_start_screen" });
+
+            var gameplaySteps = new Queue<Step>();
+            gameplaySteps.Enqueue(new Step { Name = "gameplay_1_start", Apply = () => DebugSeams.AdvanceClock(0f) });
+            gameplaySteps.Enqueue(new Step
             {
-                Name = "gameplay_1_wave_0.15s",
+                Name = "gameplay_2_wave_0.15s",
                 Apply = () =>
                 {
                     DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
                     DebugSeams.AdvanceClock(0.15f);
                 }
             });
-            _steps.Enqueue(new Step { Name = "gameplay_2_wave_0.6s", Apply = () => DebugSeams.AdvanceClock(0.45f) });
-            _steps.Enqueue(new Step { Name = "gameplay_3_wave_1.2s", Apply = () => DebugSeams.AdvanceClock(0.6f) });
-            _steps.Enqueue(new Step { Name = "gameplay_4_memory_5s", Apply = () => DebugSeams.AdvanceClock(3.8f) });
+            gameplaySteps.Enqueue(new Step { Name = "gameplay_3_wave_0.6s", Apply = () => DebugSeams.AdvanceClock(0.45f) });
+            gameplaySteps.Enqueue(new Step { Name = "gameplay_4_notch_arc_1.2s", Apply = () => DebugSeams.AdvanceClock(0.6f) });
+            gameplaySteps.Enqueue(new Step { Name = "gameplay_5_memory_fade_5s", Apply = () => DebugSeams.AdvanceClock(3.8f) });
 
+            _groups = new Queue<Group>();
+            _groups.Enqueue(new Group { ScenePath = "Assets/Scenes/Start.unity", Steps = startSteps });
+            _groups.Enqueue(new Group { ScenePath = "Assets/Scenes/Gameplay.unity", Steps = gameplaySteps });
+
+            StartNextGroup();
+        }
+
+        private static void StartNextGroup()
+        {
+            if (_groups.Count == 0)
+            {
+                EditorApplication.delayCall += () => EditorApplication.Exit(0);
+                return;
+            }
+
+            var group = _groups.Dequeue();
+            _steps = group.Steps;
+            _player = null;
+            _waveSystem = null;
             _framesWaited = 0;
             _tickInStep = 0;
+
+            EditorSceneManager.OpenScene(group.ScenePath);
             EditorApplication.update += OnUpdate;
             EditorApplication.isPlaying = true;
         }
@@ -56,28 +105,30 @@ namespace EchoLocation.EditorTools
             _framesWaited++;
             if (_framesWaited < 6) return; // let Awake/Start finish wiring the scene
 
-            if (_player == null)
+            if (_steps.Count == 0)
+            {
+                FinishGroup();
+                return;
+            }
+
+            var next = _steps.Peek();
+            bool needsGameplayRefs = next.Apply != null;
+            if (needsGameplayRefs && _player == null)
             {
                 _player = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
                 _waveSystem = UnityEngine.Object.FindFirstObjectByType<WaveSystem>();
                 if (_player == null || _waveSystem == null)
                 {
-                    Debug.LogError("CIShotSet: PlayerController or WaveSystem not found in Gameplay scene.");
-                    Finish();
+                    Debug.LogError($"CaptureTool: PlayerController or WaveSystem not found for step {next.Name}.");
+                    FinishGroup();
                     return;
                 }
-            }
-
-            if (_steps.Count == 0)
-            {
-                Finish();
-                return;
             }
 
             _tickInStep++;
             if (_tickInStep == 1)
             {
-                _steps.Peek().Apply();
+                next.Apply?.Invoke();
                 return; // let this frame's Update/LateUpdate pick up the change before we render
             }
 
@@ -86,11 +137,11 @@ namespace EchoLocation.EditorTools
             _tickInStep = 0;
         }
 
-        private static void Finish()
+        private static void FinishGroup()
         {
             EditorApplication.update -= OnUpdate;
             EditorApplication.isPlaying = false;
-            EditorApplication.delayCall += () => EditorApplication.Exit(0);
+            EditorApplication.delayCall += StartNextGroup;
         }
 
         private static void Shoot(string name)
@@ -98,7 +149,7 @@ namespace EchoLocation.EditorTools
             var cam = Camera.main;
             if (cam == null)
             {
-                Debug.LogError($"CIShotSet: no main camera found for step {name}.");
+                Debug.LogError($"CaptureTool: no main camera found for step {name}.");
                 return;
             }
 
@@ -116,11 +167,11 @@ namespace EchoLocation.EditorTools
             rt.Release();
 
             var bytes = tex.EncodeToPNG();
-            var outDir = Path.Combine(Application.dataPath, "..", "Logs", "shots");
+            var outDir = Path.Combine(Application.dataPath, "..", _outDir);
             Directory.CreateDirectory(outDir);
             var outPath = Path.Combine(outDir, name + ".png");
             File.WriteAllBytes(outPath, bytes);
-            Debug.Log($"CIShotSet wrote {bytes.Length} bytes to {outPath}");
+            Debug.Log($"CaptureTool wrote {bytes.Length} bytes to {outPath}");
         }
 
         public static void CIShot()

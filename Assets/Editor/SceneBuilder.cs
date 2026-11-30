@@ -50,7 +50,9 @@ namespace EchoLocation.EditorTools
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            var cam = new GameObject("Camera").AddComponent<Camera>();
+            var camGo = new GameObject("Camera");
+            camGo.tag = "MainCamera"; // Camera.main (CaptureTool, phase 8) requires this tag - never auto-set by new GameObject()
+            var cam = camGo.AddComponent<Camera>();
             cam.orthographic = true;
             cam.orthographicSize = 9f;
             cam.clearFlags = CameraClearFlags.SolidColor;
@@ -61,7 +63,15 @@ namespace EchoLocation.EditorTools
 
             var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            // ScreenSpaceCamera, not Overlay: an Overlay canvas composites
+            // straight to the display and is invisible to Camera.Render()
+            // into a RenderTexture - confirmed by phase-8 screenshot capture
+            // reading solid black under Overlay. Camera mode renders through
+            // the camera like everything else, which is what both the
+            // in-game HUD and the store screenshots need.
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
@@ -98,7 +108,9 @@ namespace EchoLocation.EditorTools
             player.bumpAudio = bumpSrc;
 
             var cameraGo = new GameObject("CameraRig", typeof(Camera), typeof(CameraRig));
+            cameraGo.tag = "MainCamera"; // Camera.main (CaptureTool, phase 8) requires this tag - never auto-set by new GameObject()
             var cameraRig = cameraGo.GetComponent<CameraRig>();
+            cameraRig.target = player.transform;
 
             var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
             var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
@@ -137,7 +149,12 @@ namespace EchoLocation.EditorTools
 
             var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            // See BuildStartScene's comment: ScreenSpaceCamera, not Overlay,
+            // so the HUD renders through the camera (store screenshots and
+            // any future in-camera capture otherwise read it as invisible).
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cameraGo.GetComponent<Camera>();
+            canvas.planeDistance = 1f;
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);

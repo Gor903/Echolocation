@@ -14,6 +14,7 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
+            if (!CompareTag("MainCamera")) tag = "MainCamera"; // Camera.main requires this; never set by default object creation
             _camera = GetComponent<Camera>();
             if (_camera == null) _camera = gameObject.AddComponent<Camera>();
             _camera.orthographic = true;
