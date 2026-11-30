@@ -1,0 +1,283 @@
+using System.IO;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using EchoLocation.Game;
+
+namespace EchoLocation.EditorTools
+{
+    // Both shipping scenes, built entirely from code (tooling.md: "scenes and
+    // prefabs come from code"). Re-running this is how the scenes are
+    // regenerated, not hand-editing them in an editor that must stay closed.
+    public static class SceneBuilder
+    {
+        private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
+
+        public static void CIBuildScenes()
+        {
+            var tuning = LoadOrCreateTuning();
+
+            BuildStartScene();
+            BuildGameplayScene(tuning);
+
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene("Assets/Scenes/Start.unity", true),
+                new EditorBuildSettingsScene("Assets/Scenes/Gameplay.unity", true),
+            };
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("CIBuildScenes complete: Start.unity, Gameplay.unity, build list set.");
+            EditorApplication.Exit(0);
+        }
+
+        private static TuningAsset LoadOrCreateTuning()
+        {
+            Directory.CreateDirectory("Assets/Settings");
+            var existing = AssetDatabase.LoadAssetAtPath<TuningAsset>(TuningAssetPath);
+            if (existing != null) return existing;
+
+            var asset = ScriptableObject.CreateInstance<TuningAsset>();
+            AssetDatabase.CreateAsset(asset, TuningAssetPath);
+            return asset;
+        }
+
+        private static void BuildStartScene()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var cam = new GameObject("Camera").AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 9f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.transform.position = new Vector3(0, 0, -10);
+
+            var eventSystemGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+
+            var title = CreateText(canvasGo.transform, "Title", new Vector2(0, 150), 64);
+            var headphones = CreateText(canvasGo.transform, "Headphones", new Vector2(0, 50), 32);
+            var startButton = CreateButton(canvasGo.transform, "StartButton", new Vector2(0, -150), new Vector2(300, 100), "Start");
+
+            var startScreenGo = new GameObject("StartScreen", typeof(StartScreen));
+            var startScreen = startScreenGo.GetComponent<StartScreen>();
+            startScreen.titleText = title;
+            startScreen.headphonesText = headphones;
+            startScreen.startButton = startButton;
+
+            Directory.CreateDirectory("Assets/Scenes");
+            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Start.unity");
+        }
+
+        private static void BuildGameplayScene(TuningAsset tuning)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var roomGo = new GameObject("Room", typeof(RoomBuilder));
+            var room = roomGo.GetComponent<RoomBuilder>();
+            room.tuning = tuning;
+            room.seed = 1;
+
+            var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
+            var player = playerGo.GetComponent<PlayerController>();
+            player.tuning = tuning;
+            var bumpSrc = playerGo.AddComponent<AudioSource>();
+            bumpSrc.playOnAwake = false;
+            bumpSrc.spatialBlend = 0f;
+            player.bumpAudio = bumpSrc;
+
+            var cameraGo = new GameObject("CameraRig", typeof(Camera), typeof(CameraRig));
+            var cameraRig = cameraGo.GetComponent<CameraRig>();
+
+            var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
+            var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
+            waveSystem.tuning = tuning;
+            waveSystem.room = room;
+
+            var waveRendererGo = new GameObject("WaveRenderer", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRenderer));
+            var waveRenderer = waveRendererGo.GetComponent<WaveRenderer>();
+            waveRenderer.tuning = tuning;
+            waveRenderer.waveSystem = waveSystem;
+            waveRenderer.room = room;
+
+            var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
+            var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
+            surfaceMemory.tuning = tuning;
+            surfaceMemory.room = room;
+
+            var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
+            var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
+            echoAudio.tuning = tuning;
+            echoAudio.room = room;
+
+            var schedulerGo = new GameObject("EchoScheduler", typeof(EchoScheduler));
+            var scheduler = schedulerGo.GetComponent<EchoScheduler>();
+            scheduler.tuning = tuning;
+            scheduler.room = room;
+            scheduler.waveSystem = waveSystem;
+            scheduler.surfaceMemory = surfaceMemory;
+            scheduler.echoAudio = echoAudio;
+            scheduler.player = player.transform;
+
+            var clockGo = new GameObject("ClockDriver", typeof(ClockDriver));
+
+            // UI: joystick (bottom-left), voice button (bottom-right), pause icon (top corner), pause overlay.
+            var eventSystemGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+
+            var touchUiGo = new GameObject("TouchUi", typeof(TouchUiSource));
+            touchUiGo.transform.SetParent(canvasGo.transform, false);
+            var touchUi = touchUiGo.GetComponent<TouchUiSource>();
+
+            BuildJoystick(canvasGo.transform, touchUi);
+            BuildVoiceButton(canvasGo.transform, touchUi);
+            BuildPauseButton(canvasGo.transform, touchUi);
+            var pauseOverlay = BuildPauseOverlay(canvasGo.transform);
+
+            player.InputSource = touchUi;
+
+            var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
+            var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
+            bootstrap.tuning = tuning;
+            bootstrap.room = room;
+            bootstrap.waveSystem = waveSystem;
+            bootstrap.waveRenderer = waveRenderer;
+            bootstrap.scheduler = scheduler;
+            bootstrap.surfaceMemory = surfaceMemory;
+            bootstrap.echoAudio = echoAudio;
+            bootstrap.player = player;
+            bootstrap.cameraRig = cameraRig;
+            bootstrap.pauseOverlay = pauseOverlay;
+
+            Directory.CreateDirectory("Assets/Scenes");
+            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Gameplay.unity");
+        }
+
+        private static Text CreateText(Transform parent, string name, Vector2 anchoredPos, int fontSize)
+        {
+            var go = new GameObject(name, typeof(Text));
+            go.transform.SetParent(parent, false);
+            var text = go.GetComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = fontSize;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            var rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(800, 150);
+            rect.anchoredPosition = anchoredPos;
+            return text;
+        }
+
+        private static Button CreateButton(Transform parent, string name, Vector2 anchoredPos, Vector2 size, string label)
+        {
+            var go = new GameObject(name, typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.sizeDelta = size;
+            rect.anchoredPosition = anchoredPos;
+            go.GetComponent<Image>().color = new Color(1, 1, 1, 0.15f);
+
+            var text = CreateText(go.transform, "Label", Vector2.zero, 36);
+            text.text = label;
+            text.GetComponent<RectTransform>().sizeDelta = size;
+
+            return go.GetComponent<Button>();
+        }
+
+        private static void BuildJoystick(Transform canvas, TouchUiSource touchUi)
+        {
+            var bgGo = new GameObject("JoystickBackground", typeof(Image));
+            bgGo.transform.SetParent(canvas, false);
+            var bgRect = bgGo.GetComponent<RectTransform>();
+            bgRect.anchorMin = new Vector2(0, 0);
+            bgRect.anchorMax = new Vector2(0, 0);
+            bgRect.anchoredPosition = new Vector2(220, 220);
+            bgRect.sizeDelta = new Vector2(260, 260);
+            bgGo.GetComponent<Image>().color = new Color(1, 1, 1, 0.1f);
+
+            var knobGo = new GameObject("JoystickKnob", typeof(Image));
+            knobGo.transform.SetParent(bgGo.transform, false);
+            var knobRect = knobGo.GetComponent<RectTransform>();
+            knobRect.sizeDelta = new Vector2(100, 100);
+            knobGo.GetComponent<Image>().color = new Color(1, 1, 1, 0.4f);
+
+            var handle = bgGo.AddComponent<TouchUiSource.JoystickHandle>();
+            handle.source = touchUi;
+            handle.background = bgRect;
+            handle.knob = knobRect;
+            handle.radius = 100f;
+        }
+
+        private static void BuildVoiceButton(Transform canvas, TouchUiSource touchUi)
+        {
+            var go = new GameObject("VoiceButton", typeof(Image));
+            go.transform.SetParent(canvas, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(1, 0);
+            rect.anchorMax = new Vector2(1, 0);
+            rect.anchoredPosition = new Vector2(-180, 180);
+            rect.sizeDelta = new Vector2(220, 220);
+            go.GetComponent<Image>().color = new Color(1, 1, 1, 0.25f);
+
+            var handle = go.AddComponent<TouchUiSource.VoiceButtonHandle>();
+            handle.source = touchUi;
+        }
+
+        private static void BuildPauseButton(Transform canvas, TouchUiSource touchUi)
+        {
+            var go = new GameObject("PauseButton", typeof(Image));
+            go.transform.SetParent(canvas, false);
+            var rect = go.GetComponent<RectTransform>();
+            rect.anchorMin = new Vector2(1, 1);
+            rect.anchorMax = new Vector2(1, 1);
+            rect.anchoredPosition = new Vector2(-60, -60);
+            rect.sizeDelta = new Vector2(80, 80);
+            go.GetComponent<Image>().color = new Color(1, 1, 1, 0.2f);
+
+            var handle = go.AddComponent<TouchUiSource.PauseButtonHandle>();
+            handle.source = touchUi;
+        }
+
+        private static PauseOverlay BuildPauseOverlay(Transform canvas)
+        {
+            var panelGo = new GameObject("PausePanel", typeof(Image));
+            panelGo.transform.SetParent(canvas, false);
+            var panelRect = panelGo.GetComponent<RectTransform>();
+            panelRect.anchorMin = Vector2.zero;
+            panelRect.anchorMax = Vector2.one;
+            panelRect.offsetMin = Vector2.zero;
+            panelRect.offsetMax = Vector2.zero;
+            panelGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.75f);
+
+            var resumeButton = CreateButton(panelGo.transform, "ResumeButton", new Vector2(0, 40), new Vector2(300, 90), "Resume");
+            var quitButton = CreateButton(panelGo.transform, "QuitButton", new Vector2(0, -80), new Vector2(300, 90), "Quit");
+
+            var overlayGo = new GameObject("PauseOverlay", typeof(PauseOverlay));
+            var overlay = overlayGo.GetComponent<PauseOverlay>();
+            overlay.panel = panelGo;
+            overlay.resumeButton = resumeButton;
+            overlay.quitButton = quitButton;
+            overlay.resumeText = resumeButton.GetComponentInChildren<Text>();
+            overlay.quitText = quitButton.GetComponentInChildren<Text>();
+
+            return overlay;
+        }
+    }
+}

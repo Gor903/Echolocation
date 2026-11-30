@@ -6,6 +6,10 @@ namespace EchoLocation.Core
     {
         public float Now { get; private set; }
 
+        // When true, ClockDriver's per-frame Time.deltaTime tick is skipped -
+        // a test owns Tick() exclusively and advances it exactly, instantly.
+        public bool Manual { get; set; }
+
         public void Tick(float dt)
         {
             if (dt <= 0f) return;

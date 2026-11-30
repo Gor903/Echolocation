@@ -4,7 +4,8 @@
     "references": [
         "EchoLocation.Core",
         "EchoLocation.Game",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [
         "Editor"

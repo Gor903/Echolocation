@@ -1,0 +1,52 @@
+using UnityEngine;
+
+namespace EchoLocation.Game
+{
+    // Wires the gameplay scene's systems together once they all exist; built
+    // by Editor/SceneBuilder.cs, never placed or wired by hand.
+    public class GameBootstrap : MonoBehaviour
+    {
+        public TuningAsset tuning;
+        public RoomBuilder room;
+        public WaveSystem waveSystem;
+        public WaveRenderer waveRenderer;
+        public EchoScheduler scheduler;
+        public SurfaceMemory surfaceMemory;
+        public EchoAudio echoAudio;
+        public PlayerController player;
+        public CameraRig cameraRig;
+        public PauseOverlay pauseOverlay;
+
+        public void Start()
+        {
+            room.Build();
+            surfaceMemory.Initialize();
+
+            player.transform.position = room.playerSpawn;
+            cameraRig.target = player.transform;
+
+            player.OnVoice += () =>
+            {
+                echoAudio.PlayOwnVoice();
+                waveSystem.EmitVoice(player.transform.position);
+            };
+        }
+
+        public void Update()
+        {
+            if (player.InputSource.PausePressedThisFrame)
+            {
+                pauseOverlay.Toggle();
+            }
+        }
+
+        public void OnApplicationPause(bool paused)
+        {
+            // Per CONTRACT.md §5: backgrounding pauses and stays paused on return.
+            if (paused && pauseOverlay != null && !pauseOverlay.IsPaused)
+            {
+                pauseOverlay.Pause();
+            }
+        }
+    }
+}
