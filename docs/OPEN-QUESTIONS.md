@@ -47,3 +47,4 @@ is worth looking at on purpose while the game is in hand.
 - Light controller / phone vibration on echo return (marked optional in the design doc)
 - Voice variation (short click vs. long call with different reach)
 - Multiple rooms, goals, story, save/progress, settings screen
+- Custom AndroidManifest.xml stripping INTERNET/ACCESS_NETWORK_STATE (ship-game phase 7, stage 3 scope) - the MVP APK ships with Unity's default manifest and will show the network permission; harmless for a sideloaded test build, must be fixed before any real submission
