@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "{{GAME_SLUG}}-privacy",
-  "compatibility_date": "{{COMPAT_DATE}}",
+  "name": "echolocation-privacy",
+  "compatibility_date": "2026-11-30",
   "observability": {
     "enabled": true
   },

@@ -38,15 +38,15 @@ surviving product is the safer home for a URL that must never 404.
 Not "it deployed". Four checks, each a command:
 
 ```sh
-URL=https://{{PROJECT}}.{{ACCOUNT}}.workers.dev
+URL=https://echolocation-privacy.gor-beglaryan-rw.workers.dev
 curl -sS -o /dev/null -w '%{http_code}\n' $URL              # 200
 curl -sS -o /dev/null -w '%{http_code}\n' $URL/style.css    # 200
 curl -sS $URL | diff - index.html && echo "served bytes match source"
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://{{HOST}}   # upgrades to https
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://echolocation-privacy.gor-beglaryan-rw.workers.dev   # upgrades to https
 ```
 
-And for a multi-locale policy, that the language switch works **both**
-ways — a one-way link is the half of this that goes unnoticed.
+English only for v1 (docs/DECISIONS.md), so there is no second-language
+page and no link-both-ways check to run this time.
 
 Static hosts commonly strip `.html` and redirect. Relative links between
 locale pages still work through the redirect, but the canonical URLs are
