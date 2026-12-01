@@ -15,6 +15,15 @@ namespace EchoLocation.Game
         public WaveSystem waveSystem;
         public RoomBuilder room;
 
+        // Assigned by SceneBuilder from Assets/Materials/VertexColorUnlit.mat.
+        // Never call Shader.Find at runtime for this: a shader with no
+        // serialized reference anywhere in the project is stripped from a
+        // release build, and Shader.Find then returns null on device even
+        // though it works in the Editor - this crashed the game the instant
+        // the Gameplay scene loaded. A real material asset keeps the shader
+        // reachable from the build.
+        public Material material;
+
         private Mesh _mesh;
         private readonly List<Vector3> _verts = new List<Vector3>();
         private readonly List<Color> _colors = new List<Color>();
@@ -24,11 +33,7 @@ namespace EchoLocation.Game
         {
             _mesh = new Mesh { name = "WaveMesh" };
             GetComponent<MeshFilter>().mesh = _mesh;
-
-            // Vertex colour requires a shader that reads it; the built-in
-            // "Sprites/Default" shader does, and ships with every project.
-            var spriteMat = new Material(Shader.Find("Sprites/Default"));
-            GetComponent<MeshRenderer>().sharedMaterial = spriteMat;
+            GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         public void LateUpdate()

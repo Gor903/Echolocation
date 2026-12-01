@@ -50,17 +50,5 @@ namespace EchoLocation.Game
                 source.SetMoveAxis(Vector2.zero);
             }
         }
-
-        public class VoiceButtonHandle : MonoBehaviour, IPointerDownHandler
-        {
-            public TouchUiSource source;
-            public void OnPointerDown(PointerEventData eventData) => source.RaiseVoicePressed();
-        }
-
-        public class PauseButtonHandle : MonoBehaviour, IPointerDownHandler
-        {
-            public TouchUiSource source;
-            public void OnPointerDown(PointerEventData eventData) => source.RaisePausePressed();
-        }
     }
 }

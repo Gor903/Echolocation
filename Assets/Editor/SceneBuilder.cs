@@ -16,10 +16,12 @@ namespace EchoLocation.EditorTools
     public static class SceneBuilder
     {
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
+        private const string VertexColorMaterialPath = "Assets/Materials/VertexColorUnlit.mat";
 
         public static void CIBuildScenes()
         {
             var tuning = LoadOrCreateTuning();
+            LoadOrCreateVertexColorMaterial();
 
             BuildStartScene();
             BuildGameplayScene(tuning);
@@ -44,6 +46,34 @@ namespace EchoLocation.EditorTools
             var asset = ScriptableObject.CreateInstance<TuningAsset>();
             AssetDatabase.CreateAsset(asset, TuningAssetPath);
             return asset;
+        }
+
+        // A real asset, not a runtime Shader.Find: a shader unreferenced by
+        // any serialized asset is stripped from a release build, and
+        // Shader.Find then returns null on device even though it works in
+        // the Editor. WaveRenderer and SurfaceMemory both take this material
+        // instead of constructing their own at Awake().
+        // WaveRenderer/SurfaceMemory build their Mesh procedurally at runtime,
+        // so MeshFilter.mesh is null at edit time. Unity's default renderer
+        // probe settings (BlendProbes) make the build pipeline compute a
+        // probe-anchor bounding volume from the mesh - with none to measure,
+        // that bakes invalid bounds into the scene's build data. These are
+        // flat unlit overlays with no use for light/reflection probes anyway.
+        private static void DisableProbes(MeshRenderer renderer)
+        {
+            renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        }
+
+        private static Material LoadOrCreateVertexColorMaterial()
+        {
+            Directory.CreateDirectory("Assets/Materials");
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(VertexColorMaterialPath);
+            if (existing != null) return existing;
+
+            var mat = new Material(Shader.Find("Sprites/Default"));
+            AssetDatabase.CreateAsset(mat, VertexColorMaterialPath);
+            return mat;
         }
 
         private static void BuildStartScene()
@@ -94,6 +124,7 @@ namespace EchoLocation.EditorTools
 
         private static void BuildGameplayScene(TuningAsset tuning)
         {
+            var vertexColorMat = LoadOrCreateVertexColorMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -113,6 +144,7 @@ namespace EchoLocation.EditorTools
             cameraGo.tag = "MainCamera"; // Camera.main (CaptureTool, phase 8) requires this tag - never auto-set by new GameObject()
             var cameraRig = cameraGo.GetComponent<CameraRig>();
             cameraRig.target = player.transform;
+            cameraGo.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor; // matches Start scene - no Skybox render/bake
 
             var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
             var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
@@ -124,11 +156,15 @@ namespace EchoLocation.EditorTools
             waveRenderer.tuning = tuning;
             waveRenderer.waveSystem = waveSystem;
             waveRenderer.room = room;
+            waveRenderer.material = vertexColorMat;
+            DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
 
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
             surfaceMemory.tuning = tuning;
             surfaceMemory.room = room;
+            surfaceMemory.material = vertexColorMat;
+            DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
 
             var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
             var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
@@ -273,8 +309,7 @@ namespace EchoLocation.EditorTools
             rect.sizeDelta = new Vector2(220, 220);
             go.GetComponent<Image>().color = new Color(1, 1, 1, 0.25f);
 
-            var handle = go.AddComponent<TouchUiSource.VoiceButtonHandle>();
-            handle.source = touchUi;
+            AddPointerDownTrigger(go, touchUi.RaiseVoicePressed);
         }
 
         private static void BuildPauseButton(Transform canvas, TouchUiSource touchUi)
@@ -288,8 +323,23 @@ namespace EchoLocation.EditorTools
             rect.sizeDelta = new Vector2(80, 80);
             go.GetComponent<Image>().color = new Color(1, 1, 1, 0.2f);
 
-            var handle = go.AddComponent<TouchUiSource.PauseButtonHandle>();
-            handle.source = touchUi;
+            AddPointerDownTrigger(go, touchUi.RaisePausePressed);
+        }
+
+        // Routes "on press" through Unity's own EventTrigger rather than a
+        // second project-defined class implementing IPointerDownHandler:
+        // with JoystickHandle (Assets/Game/TouchUiSource.cs) already
+        // implementing it, a release IL2CPP build corrupted scene data the
+        // instant a second, separate IPointerDownHandler-implementing
+        // MonoBehaviour existed alongside it - confirmed by bisection, not
+        // yet filed upstream. EventTrigger is Unity's own type, so only one
+        // project class (JoystickHandle) implements the interface either way.
+        private static void AddPointerDownTrigger(GameObject go, UnityEngine.Events.UnityAction onPointerDown)
+        {
+            var trigger = go.AddComponent<EventTrigger>();
+            var entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
+            entry.callback.AddListener(_ => onPointerDown());
+            trigger.triggers.Add(entry);
         }
 
         private static PauseOverlay BuildPauseOverlay(Transform canvas)

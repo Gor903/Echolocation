@@ -54,6 +54,33 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
+        public IEnumerator WaveRendererAndSurfaceMemory_HaveAnAssetBackedMaterial()
+        {
+            // Regression test for a real device crash: both renderers used
+            // to build their material via Shader.Find("Sprites/Default") in
+            // Awake(). That shader is never referenced by any serialized
+            // asset, so a release build strips it and Shader.Find returns
+            // null on device - crashing the instant Gameplay loaded - even
+            // though Shader.Find always succeeds in the Editor, since the
+            // Editor never strips shaders. That gap means this test cannot
+            // reproduce the original crash; it only locks in the structural
+            // fix (a real material asset assigned by SceneBuilder, which
+            // Unity's build pipeline always keeps reachable).
+            yield return null;
+            var waveRenderer = Object.FindFirstObjectByType<WaveRenderer>();
+            var surfaceMemory = _surfaceMemory;
+
+            Assert.IsNotNull(waveRenderer.material, "WaveRenderer.material was not assigned by SceneBuilder");
+            Assert.IsNotNull(surfaceMemory.material, "SurfaceMemory.material was not assigned by SceneBuilder");
+            Assert.IsNotNull(waveRenderer.GetComponent<MeshRenderer>().sharedMaterial);
+            Assert.IsNotNull(surfaceMemory.GetComponent<MeshRenderer>().sharedMaterial);
+#if UNITY_EDITOR
+            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(waveRenderer.material),
+                "material must be a saved asset, not a Material constructed at runtime");
+#endif
+        }
+
+        [UnityTest]
         public IEnumerator Room_ObjectsSpawned_BetweenMinAndMax()
         {
             yield return null;
