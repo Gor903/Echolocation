@@ -291,11 +291,26 @@ namespace EchoLocation.EditorTools
             knobRect.sizeDelta = new Vector2(100, 100);
             knobGo.GetComponent<Image>().color = new Color(1, 1, 1, 0.4f);
 
-            var handle = bgGo.AddComponent<TouchUiSource.JoystickHandle>();
-            handle.source = touchUi;
-            handle.background = bgRect;
-            handle.knob = knobRect;
-            handle.radius = 100f;
+            const float radius = 100f;
+            void UpdateKnob(BaseEventData data)
+            {
+                var eventData = (PointerEventData)data;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    bgRect, eventData.position, eventData.pressEventCamera, out var local);
+                var clamped = Vector2.ClampMagnitude(local, radius);
+                knobRect.anchoredPosition = clamped;
+                touchUi.SetMoveAxis(clamped / radius);
+            }
+            void ResetKnob(BaseEventData data)
+            {
+                knobRect.anchoredPosition = Vector2.zero;
+                touchUi.SetMoveAxis(Vector2.zero);
+            }
+
+            var trigger = bgGo.AddComponent<EventTrigger>();
+            AddEntry(trigger, EventTriggerType.PointerDown, UpdateKnob);
+            AddEntry(trigger, EventTriggerType.Drag, UpdateKnob);
+            AddEntry(trigger, EventTriggerType.PointerUp, ResetKnob);
         }
 
         private static void BuildVoiceButton(Transform canvas, TouchUiSource touchUi)
@@ -326,19 +341,23 @@ namespace EchoLocation.EditorTools
             AddPointerDownTrigger(go, touchUi.RaisePausePressed);
         }
 
-        // Routes "on press" through Unity's own EventTrigger rather than a
-        // second project-defined class implementing IPointerDownHandler:
-        // with JoystickHandle (Assets/Game/TouchUiSource.cs) already
-        // implementing it, a release IL2CPP build corrupted scene data the
-        // instant a second, separate IPointerDownHandler-implementing
-        // MonoBehaviour existed alongside it - confirmed by bisection, not
-        // yet filed upstream. EventTrigger is Unity's own type, so only one
-        // project class (JoystickHandle) implements the interface either way.
+        // Routes every touch interaction through Unity's own EventTrigger
+        // rather than a project-defined class implementing IPointerDownHandler/
+        // IDragHandler/IPointerUpHandler: a release IL2CPP build corrupts the
+        // Gameplay scene's data on load (SIGTRAP, "Position out of bounds")
+        // the instant ANY such custom class exists in the build, with
+        // managed/engine code stripping enabled - confirmed on a real device
+        // by bisecting down to a single class, not yet filed upstream.
+        // EventTrigger is Unity's own type and isn't affected.
         private static void AddPointerDownTrigger(GameObject go, UnityEngine.Events.UnityAction onPointerDown)
         {
-            var trigger = go.AddComponent<EventTrigger>();
-            var entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerDown };
-            entry.callback.AddListener(_ => onPointerDown());
+            AddEntry(go.AddComponent<EventTrigger>(), EventTriggerType.PointerDown, _ => onPointerDown());
+        }
+
+        private static void AddEntry(EventTrigger trigger, EventTriggerType type, UnityEngine.Events.UnityAction<BaseEventData> callback)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(callback);
             trigger.triggers.Add(entry);
         }
 

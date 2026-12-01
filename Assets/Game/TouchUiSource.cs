@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 namespace EchoLocation.Game
 {
@@ -25,30 +24,5 @@ namespace EchoLocation.Game
         public void SetMoveAxis(Vector2 axis) => _moveAxis = Vector2.ClampMagnitude(axis, 1f);
         public void RaiseVoicePressed() => _voicePressed = true;
         public void RaisePausePressed() => _pausePressed = true;
-
-        public class JoystickHandle : MonoBehaviour, IDragHandler, IPointerDownHandler, IPointerUpHandler
-        {
-            public TouchUiSource source;
-            public RectTransform background;
-            public RectTransform knob;
-            public float radius = 100f;
-
-            public void OnPointerDown(PointerEventData eventData) => OnDrag(eventData);
-
-            public void OnDrag(PointerEventData eventData)
-            {
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    background, eventData.position, eventData.pressEventCamera, out var local);
-                var clamped = Vector2.ClampMagnitude(local, radius);
-                knob.anchoredPosition = clamped;
-                source.SetMoveAxis(clamped / radius);
-            }
-
-            public void OnPointerUp(PointerEventData eventData)
-            {
-                knob.anchoredPosition = Vector2.zero;
-                source.SetMoveAxis(Vector2.zero);
-            }
-        }
     }
 }
