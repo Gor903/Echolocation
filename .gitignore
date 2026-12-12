@@ -23,3 +23,6 @@ __pycache__/
 
 # local wrangler CLI cache, not project content
 .wrangler/
+
+# ad-hoc captures from unity-pipeline's capture command, not project content
+/Screenshots/

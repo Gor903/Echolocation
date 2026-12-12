@@ -16,6 +16,11 @@ namespace EchoLocation.Game
 
         public System.Action OnVoice;
 
+        // findings.txt rule 6: only one wave active at a time, with a gap
+        // after it fades. Wired from GameBootstrap to WaveSystem.VoiceBlockedUntil -
+        // a Func, not a serialized reference, so it needs no scene rebuild.
+        public System.Func<float> VoiceBlockedUntil;
+
         public void Awake()
         {
             _rb = GetComponent<Rigidbody2D>();
@@ -68,7 +73,8 @@ namespace EchoLocation.Game
 
         public void Update()
         {
-            if (InputSource.VoicePressedThisFrame && _cooldown.TryPress(ClockDriver.EchoClock.Now))
+            float blockedUntil = VoiceBlockedUntil != null ? VoiceBlockedUntil() : float.NegativeInfinity;
+            if (InputSource.VoicePressedThisFrame && _cooldown.TryPress(ClockDriver.EchoClock.Now, blockedUntil))
             {
                 OnVoice?.Invoke();
             }

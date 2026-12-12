@@ -9,15 +9,15 @@ namespace EchoLocation.Game
     [CreateAssetMenu(fileName = "Tuning", menuName = "EchoLocation/Tuning")]
     public class TuningAsset : ScriptableObject
     {
-        public float waveSpeed = 4f;
+        public float waveSpeed = 2f;
         public int rayCount = 480;
         public int ringCount = 4;
         public float[] ringStrengths = { 1f, 0.6f, 0.35f, 0.18f };
         public float ringSpacingPx = 7f;
         public float lineWidthPx = 1.5f;
-        public float lifeDistanceFactor = 1.5f;
+        public float lifeSeconds = 1f;
         public float bounceKeep = 0.6f;
-        public int maxDrawnBounces = 2;
+        public int maxDrawnBounces = 1;
         public float holdSeconds = 4f;
         public float fadeSeconds = 3f;
         public float voiceCooldown = 0.5f;
@@ -28,12 +28,35 @@ namespace EchoLocation.Game
         public float sampleSpacing = 0.25f;
         public float maxSegment = 1.5f;
         public int bisectSteps = 6;
-        public int fanCount = 10;
         public int maxExtraRays = 2000;
-        public int maxConcurrentWaves = 4;
+        public int maxConcurrentWaves = 1;
         public int audioVoiceCap = 24;
         public int maxLineCastsPerFrame = 64;
-        public float distanceFadeStart = 0.6f;
+        public float distanceFadeStart = 0f;
+
+        // Concave-corner interference (docs/ECHO-WAVE-LIFECYCLE.md phase 1
+        // "the reverse case") - see Assets/Core/Interference.cs.
+        public float interferenceWavelength = 1.0f;
+        public float interferenceDepth = 1.0f;
+        public float interferenceRadius = 2.0f;
+        public float interferenceRevealFloor = 0.35f;
+        public float interferenceMinGain = 0.0f;
+        public float interferenceMaxGain = 1.8f;
+
+        // Perceptual exponent on the shared visual/audio fade curve so
+        // distant echoes don't go silent too fast (one shared fadeStart,
+        // see Assets/Core/EchoAudioMath.cs).
+        public float audioFadeGamma = 0.5f;
+
+        // WallRuler (always-on measurement overlay): a minor tick every
+        // world unit, a labelled major tick every 5th one - dense enough to
+        // read precisely, sparse enough for the labels not to overlap along
+        // this room's shortest wall (~4 units).
+        public float rulerMinorIntervalWorld = 1f;
+        public int rulerMajorEvery = 5;
+        public float rulerMinorTickLengthPx = 6f;
+        public float rulerMajorTickLengthPx = 14f;
+        public float rulerDigitSizePx = 16f;
 
         public TuningData ToCore() => new TuningData
         {
@@ -43,9 +66,11 @@ namespace EchoLocation.Game
             RingStrengths = ringStrengths,
             RingSpacingPx = ringSpacingPx,
             LineWidthPx = lineWidthPx,
-            LifeDistanceFactor = lifeDistanceFactor,
+            LifeSeconds = lifeSeconds,
             BounceKeep = bounceKeep,
-            MaxDrawnBounces = maxDrawnBounces,
+            // Only two values are meaningful since step 2 removed second-
+            // order reflection: 0 (direct only) or 1 (single reflection).
+            MaxDrawnBounces = Mathf.Clamp(maxDrawnBounces, 0, 1),
             HoldSeconds = holdSeconds,
             FadeSeconds = fadeSeconds,
             VoiceCooldown = voiceCooldown,
@@ -56,12 +81,18 @@ namespace EchoLocation.Game
             SampleSpacing = sampleSpacing,
             MaxSegment = maxSegment,
             BisectSteps = bisectSteps,
-            FanCount = fanCount,
             MaxExtraRays = maxExtraRays,
             MaxConcurrentWaves = maxConcurrentWaves,
             AudioVoiceCap = audioVoiceCap,
             MaxLineCastsPerFrame = maxLineCastsPerFrame,
             DistanceFadeStart = distanceFadeStart,
+            InterferenceWavelength = interferenceWavelength,
+            InterferenceDepth = interferenceDepth,
+            InterferenceRadius = interferenceRadius,
+            InterferenceRevealFloor = interferenceRevealFloor,
+            InterferenceMinGain = interferenceMinGain,
+            InterferenceMaxGain = interferenceMaxGain,
+            AudioFadeGamma = audioFadeGamma,
         };
     }
 }

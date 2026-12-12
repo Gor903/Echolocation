@@ -24,6 +24,7 @@ namespace EchoLocation.Game
             public int SampleIndex;
             public int Bounces;
             public float Outbound;
+            public float InterferenceGain;
         }
 
         private readonly List<Pending> _pending = new List<Pending>();
@@ -43,10 +44,27 @@ namespace EchoLocation.Game
         private void OnVoiceEmitted(Vector2 origin, WaveSystem.SampleHit[] hits)
         {
             float pressTime = ClockDriver.EchoClock.Now;
+            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
             foreach (var hit in hits)
             {
+                // findings.txt rule 3: an echo that reflected off another
+                // surface first does not register at all. Bounces == 0
+                // covers both allowed shapes - a direct touch, and a touch
+                // that returns straight to the player (the return leg is
+                // the LOS probe in TryReveal, not a cast ray) - and also
+                // first-order corner diffraction, whose fan is re-seeded
+                // from the voice origin with BaseBounces == 0.
+                if (!RevealGate.IsDirectEcho(hit.Bounces)) continue;
+
                 var samplePos = room.Samples.Positions[hit.SampleIndex];
                 float straightReturn = Vector2.Distance(samplePos, origin);
+                // A direct touch alone isn't enough - the return leg costs
+                // the same bounceKeep cut as any other reflection (see
+                // docs/ECHO-WAVE-LIFECYCLE.md's echo-return physics): if
+                // what's left of the travel budget after that cut can't
+                // cover the straight line back, the echo never arrives, so
+                // this sample is never even scheduled.
+                if (!RevealGate.EchoReachesPlayer(hit.Outbound, straightReturn, lifeDistance, tuning.bounceKeep)) continue;
                 float returnTime = EchoTiming.ReturnTime(hit.Outbound, straightReturn, tuning.waveSpeed);
                 _pending.Add(new Pending
                 {
@@ -54,6 +72,7 @@ namespace EchoLocation.Game
                     SampleIndex = hit.SampleIndex,
                     Bounces = hit.Bounces,
                     Outbound = hit.Outbound,
+                    InterferenceGain = hit.InterferenceGain,
                 });
             }
         }
@@ -79,21 +98,32 @@ namespace EchoLocation.Game
             var normal = room.Samples.Normals[entry.SampleIndex];
             var playerPos = (Vector2)player.position;
 
-            if (Vector2.Dot(normal, playerPos - samplePos) <= 0f)
+            if (!RevealGate.FacesPlayer(normal.ToCore(), samplePos.ToCore(), playerPos.ToCore()))
             {
                 BackfaceCulledCount++;
                 return;
             }
 
-            LineCastsIssuedThisFrame++;
-            var castFrom = samplePos + normal * 0.02f;
-            var hit = Physics2D.Linecast(playerPos, castFrom, Layers.SurfacesMask);
-            bool clear = hit.collider == null || hit.collider == room.Samples.Owner[entry.SampleIndex];
-            if (!clear) return;
+            float toPlayer = Vector2.Distance(playerPos, samplePos);
+            float probeLength = RevealGate.OcclusionProbeLength(toPlayer);
+            if (probeLength > 0f)
+            {
+                LineCastsIssuedThisFrame++;
+                var dir = (samplePos - playerPos) / toPlayer;
+                // No collider-identity exemption: every room wall shares one
+                // EdgeCollider2D, so exempting "the sample's own collider"
+                // silently let wall-occludes-wall echoes through.
+                if (Physics2D.Raycast(playerPos, dir, probeLength, Layers.SurfacesMask).collider != null) return;
+            }
 
-            surfaceMemory.Reveal(entry.SampleIndex);
-            float distance = Vector2.Distance(playerPos, samplePos);
-            echoAudio.TriggerEcho(samplePos, entry.Bounces, distance, room.Samples.MaterialId[entry.SampleIndex]);
+            // Option (b): reflections may modulate a reveal a direct path
+            // already earned (gated above on facing + line of sight), never
+            // create one on their own - a destructive interference node can
+            // still suppress this reveal entirely below the configured floor.
+            if (!RevealGate.PassesInterference(entry.InterferenceGain, tuning.interferenceRevealFloor)) return;
+
+            surfaceMemory.Reveal(entry.SampleIndex, entry.InterferenceGain);
+            echoAudio.TriggerEcho(samplePos, entry.Bounces, toPlayer, room.Samples.MaterialId[entry.SampleIndex], entry.InterferenceGain);
         }
     }
 }

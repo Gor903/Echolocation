@@ -7,38 +7,16 @@ namespace EchoLocation.Core
     // silhouette producing a shadow the line wraps around instead of cutting.
     public static class FrontTopology
     {
-        public readonly struct FanDirection
-        {
-            public readonly Vec2 direction;
-            public readonly float u; // 0 at the lit edge, 1 at the deepest shadow edge
-
-            public FanDirection(Vec2 direction, float u)
-            {
-                this.direction = direction;
-                this.u = u;
-            }
-        }
-
         // Two emission-adjacent rays whose histories differ have passed on
         // opposite sides of some edge or silhouette point between them.
         public static bool IsSplit(RayPath a, RayPath b) => a.HistoryHash != b.HistoryHash;
 
-        // fanCount directions sweeping the short way from `litDirection` to
-        // `shadowDirection`, ordered lit (u=0) to shadow (u=1).
-        public static FanDirection[] ProposeFanDirections(Vec2 litDirection, Vec2 shadowDirection, int fanCount)
+        // Signed shortest-way angular delta from litDirection to shadowDirection.
+        public static float AngularSpan(Vec2 litDirection, Vec2 shadowDirection)
         {
             float a0 = litDirection.Angle();
             float a1 = shadowDirection.Angle();
-            float delta = NormalizeAngle(a1 - a0);
-
-            var result = new FanDirection[fanCount];
-            for (int i = 0; i < fanCount; i++)
-            {
-                float u = fanCount == 1 ? 0f : (float)i / (fanCount - 1);
-                float angle = a0 + delta * u;
-                result[i] = new FanDirection(Vec2.FromAngle(angle), u);
-            }
-            return result;
+            return NormalizeAngle(a1 - a0);
         }
 
         public static float NormalizeAngle(float a)

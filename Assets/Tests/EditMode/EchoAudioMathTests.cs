@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using EchoLocation.Core;
 
@@ -40,6 +41,32 @@ namespace EchoLocation.Tests
             float direct = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 1f);
             float twice = EchoAudioMath.Volume(baseVolume: 1f, bounces: 2, travelled: 10f, life: 100f, reflectivity: 1f);
             Assert.AreEqual(0.36f, twice / direct, 1e-4f);
+        }
+
+        [Test]
+        public void Volume_UsesTheConfiguredFadeStart_NotAHardcodedSixty()
+        {
+            // Same point in the trip (80% of life), two different fadeStart
+            // configurations must give different volumes - proof fadeStart
+            // is actually threaded through, not pinned at a hardcoded 0.6.
+            float withZeroFadeStart = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 80f, life: 100f, reflectivity: 1f, fadeStart: 0f);
+            float withSixtyFadeStart = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 80f, life: 100f, reflectivity: 1f, fadeStart: 0.6f);
+            Assert.IsTrue(MathF.Abs(withZeroFadeStart - withSixtyFadeStart) > 1e-4f);
+        }
+
+        [Test]
+        public void Volume_ScalesWithInterferenceGain()
+        {
+            float noGain = EchoAudioMath.Volume(baseVolume: 0.5f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 1f);
+            float doubleGain = EchoAudioMath.Volume(baseVolume: 0.5f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 2f);
+            Assert.AreEqual(noGain * 2f, doubleGain, 1e-4f);
+        }
+
+        [Test]
+        public void Volume_IsClampedToOne_WhenConstructiveGainWouldOvershoot()
+        {
+            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 0f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 1.8f);
+            Assert.AreEqual(1f, volume, 1e-5f);
         }
     }
 }

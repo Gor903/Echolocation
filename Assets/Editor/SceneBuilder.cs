@@ -6,6 +6,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using EchoLocation.Core;
 using EchoLocation.Game;
 
 namespace EchoLocation.EditorTools
@@ -16,9 +17,20 @@ namespace EchoLocation.EditorTools
     public static class SceneBuilder
     {
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
+        private const string EchoEquationTestTuningAssetPath = "Assets/Settings/TuningEchoEquationTest.asset";
         private const string VertexColorMaterialPath = "Assets/Materials/VertexColorUnlit.mat";
 
         public static void CIBuildScenes()
+        {
+            BuildScenes();
+            EditorApplication.Exit(0);
+        }
+
+        // Same as CIBuildScenes but without the batch-mode Exit(0) - safe to
+        // call into a live Editor session (e.g. via the Pipeline package's
+        // script run/eval), which CIBuildScenes is not: it would quit the
+        // whole Editor application, not just a build process.
+        public static void BuildScenes()
         {
             var tuning = LoadOrCreateTuning();
             LoadOrCreateVertexColorMaterial();
@@ -33,8 +45,7 @@ namespace EchoLocation.EditorTools
             };
 
             AssetDatabase.SaveAssets();
-            Debug.Log("CIBuildScenes complete: Start.unity, Gameplay.unity, build list set.");
-            EditorApplication.Exit(0);
+            Debug.Log("BuildScenes complete: Start.unity, Gameplay.unity, build list set.");
         }
 
         private static TuningAsset LoadOrCreateTuning()
@@ -45,6 +56,24 @@ namespace EchoLocation.EditorTools
 
             var asset = ScriptableObject.CreateInstance<TuningAsset>();
             AssetDatabase.CreateAsset(asset, TuningAssetPath);
+            return asset;
+        }
+
+        // Exact numbers from the user's hand-specified verification scenario:
+        // waveSpeed 5, lifeSeconds 1 (-> 5m physical reach), bounceKeep 0.6
+        // (the existing default - "loses 40%"). A dedicated asset so this
+        // never drifts out of sync with whatever Tuning.asset is set to for
+        // the shipping Gameplay scene.
+        private static TuningAsset LoadOrCreateEchoEquationTestTuning()
+        {
+            Directory.CreateDirectory("Assets/Settings");
+            var existing = AssetDatabase.LoadAssetAtPath<TuningAsset>(EchoEquationTestTuningAssetPath);
+            if (existing != null) return existing;
+
+            var asset = ScriptableObject.CreateInstance<TuningAsset>();
+            asset.waveSpeed = 5f;
+            asset.lifeSeconds = 1f;
+            AssetDatabase.CreateAsset(asset, EchoEquationTestTuningAssetPath);
             return asset;
         }
 
@@ -131,6 +160,11 @@ namespace EchoLocation.EditorTools
             var room = roomGo.GetComponent<RoomBuilder>();
             room.tuning = tuning;
             room.seed = 1;
+            // This build is the walls-only ruler/measurement overlay the
+            // user asked for directly in Gameplay.unity - objects stay
+            // contractually on by default (RoomBuilder.spawnObjects = true),
+            // just off for this specific scene.
+            room.spawnObjects = false;
 
             var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
             var player = playerGo.GetComponent<PlayerController>();
@@ -165,6 +199,21 @@ namespace EchoLocation.EditorTools
             surfaceMemory.room = room;
             surfaceMemory.material = vertexColorMat;
             DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
+
+            var cornerMarkersGo = new GameObject("CornerMarkers", typeof(MeshFilter), typeof(MeshRenderer), typeof(CornerMarkers));
+            var cornerMarkers = cornerMarkersGo.GetComponent<CornerMarkers>();
+            cornerMarkers.tuning = tuning;
+            cornerMarkers.room = room;
+            cornerMarkers.surfaceMemory = surfaceMemory;
+            cornerMarkers.material = vertexColorMat;
+            DisableProbes(cornerMarkersGo.GetComponent<MeshRenderer>());
+
+            var wallRulerGo = new GameObject("WallRuler", typeof(MeshFilter), typeof(MeshRenderer), typeof(WallRuler));
+            var wallRuler = wallRulerGo.GetComponent<WallRuler>();
+            wallRuler.tuning = tuning;
+            wallRuler.room = room;
+            wallRuler.material = vertexColorMat;
+            DisableProbes(wallRulerGo.GetComponent<MeshRenderer>());
 
             var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
             var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
@@ -208,7 +257,127 @@ namespace EchoLocation.EditorTools
             BuildPauseButton(safeArea, touchUi);
             var pauseOverlay = BuildPauseOverlay(safeArea);
 
-            player.InputSource = touchUi;
+            var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
+            var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
+            bootstrap.tuning = tuning;
+            bootstrap.room = room;
+            bootstrap.waveSystem = waveSystem;
+            bootstrap.waveRenderer = waveRenderer;
+            bootstrap.scheduler = scheduler;
+            bootstrap.surfaceMemory = surfaceMemory;
+            bootstrap.echoAudio = echoAudio;
+            bootstrap.player = player;
+            bootstrap.cameraRig = cameraRig;
+            bootstrap.pauseOverlay = pauseOverlay;
+            bootstrap.touchUi = touchUi; // see GameBootstrap.Start() - InputSource can't be wired at edit time
+
+            Directory.CreateDirectory("Assets/Scenes");
+            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Gameplay.unity");
+        }
+
+        // Isolated verification scene for the "does the echo actually make
+        // it back to the player" question: a single relevant wall, nothing
+        // else in range. A square room 20 units across with the player
+        // 2.5m from the top wall and 10+m from every other wall - well past
+        // the 5m physical reach at this scene's tuning (waveSpeed 5,
+        // lifeSeconds 1), so only that one wall can ever be touched at all.
+        // Not part of the shipping build list (EditorBuildSettings.scenes) -
+        // open and press Play on it directly to test.
+        public static void BuildEchoEquationTestScene()
+        {
+            var tuning = LoadOrCreateEchoEquationTestTuning();
+            var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var roomGo = new GameObject("Room", typeof(RoomBuilder));
+            var room = roomGo.GetComponent<RoomBuilder>();
+            room.tuning = tuning;
+            room.seed = 1;
+            room.spawnObjects = false;
+            room.customRoomPoints = new[]
+            {
+                new Vector2(-10, -10), new Vector2(10, -10), new Vector2(10, 10), new Vector2(-10, 10),
+            };
+            room.playerSpawn = new Vector2(0f, 7.5f); // 2.5m from the top wall (y=10)
+
+            var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
+            var player = playerGo.GetComponent<PlayerController>();
+            player.tuning = tuning;
+            var bumpSrc = playerGo.AddComponent<AudioSource>();
+            bumpSrc.playOnAwake = false;
+            bumpSrc.spatialBlend = 0f;
+            player.bumpAudio = bumpSrc;
+
+            var cameraGo = new GameObject("CameraRig", typeof(Camera), typeof(CameraRig));
+            cameraGo.tag = "MainCamera";
+            var cameraRig = cameraGo.GetComponent<CameraRig>();
+            cameraRig.target = player.transform;
+            cameraGo.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
+
+            var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
+            var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
+            waveSystem.tuning = tuning;
+            waveSystem.room = room;
+
+            var waveRendererGo = new GameObject("WaveRenderer", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRenderer));
+            var waveRenderer = waveRendererGo.GetComponent<WaveRenderer>();
+            waveRenderer.tuning = tuning;
+            waveRenderer.waveSystem = waveSystem;
+            waveRenderer.room = room;
+            waveRenderer.material = vertexColorMat;
+            DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
+
+            var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
+            var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
+            surfaceMemory.tuning = tuning;
+            surfaceMemory.room = room;
+            surfaceMemory.material = vertexColorMat;
+            DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
+
+            var wallRulerGo = new GameObject("WallRuler", typeof(MeshFilter), typeof(MeshRenderer), typeof(WallRuler));
+            var wallRuler = wallRulerGo.GetComponent<WallRuler>();
+            wallRuler.tuning = tuning;
+            wallRuler.room = room;
+            wallRuler.material = vertexColorMat;
+            DisableProbes(wallRulerGo.GetComponent<MeshRenderer>());
+
+            var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
+            var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
+            echoAudio.tuning = tuning;
+            echoAudio.room = room;
+
+            var schedulerGo = new GameObject("EchoScheduler", typeof(EchoScheduler));
+            var scheduler = schedulerGo.GetComponent<EchoScheduler>();
+            scheduler.tuning = tuning;
+            scheduler.room = room;
+            scheduler.waveSystem = waveSystem;
+            scheduler.surfaceMemory = surfaceMemory;
+            scheduler.echoAudio = echoAudio;
+            scheduler.player = player.transform;
+
+            var clockGo = new GameObject("ClockDriver", typeof(ClockDriver));
+
+            var eventSystemGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var canvas = canvasGo.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cameraGo.GetComponent<Camera>();
+            canvas.planeDistance = 1f;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+
+            var safeArea = CreateSafeArea(canvasGo.transform);
+
+            var touchUiGo = new GameObject("TouchUi", typeof(TouchUiSource));
+            touchUiGo.transform.SetParent(safeArea, false);
+            var touchUi = touchUiGo.GetComponent<TouchUiSource>();
+
+            BuildJoystick(safeArea, touchUi);
+            BuildVoiceButton(safeArea, touchUi);
+            BuildPauseButton(safeArea, touchUi);
+            var pauseOverlay = BuildPauseOverlay(safeArea);
 
             var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
             var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
@@ -222,9 +391,11 @@ namespace EchoLocation.EditorTools
             bootstrap.player = player;
             bootstrap.cameraRig = cameraRig;
             bootstrap.pauseOverlay = pauseOverlay;
+            bootstrap.touchUi = touchUi;
 
             Directory.CreateDirectory("Assets/Scenes");
-            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Gameplay.unity");
+            EditorSceneManager.SaveScene(scene, "Assets/Scenes/EchoEquationTest.unity");
+            Debug.Log("BuildEchoEquationTestScene complete: Assets/Scenes/EchoEquationTest.unity");
         }
 
         // Full-stretch child of the canvas; SafeAreaFitter pulls its anchors
@@ -274,9 +445,18 @@ namespace EchoLocation.EditorTools
             return go.GetComponent<Button>();
         }
 
+        // Builds structure only (GameObjects, RectTransforms, a bare
+        // EventTrigger with no entries) and wires the serialized references
+        // TouchUiSource needs. The actual listeners are registered in
+        // TouchUiSource.Awake() at runtime, not here: UnityEvent.AddListener
+        // registers a non-persistent, in-memory-only listener, which is
+        // silently dropped the instant a scene is saved - doing it here at
+        // scene-build (editor) time looked like it worked but left every
+        // touch control dead on the very first real load. Same root cause,
+        // same fix, as GameBootstrap's player.InputSource wiring.
         private static void BuildJoystick(Transform canvas, TouchUiSource touchUi)
         {
-            var bgGo = new GameObject("JoystickBackground", typeof(Image));
+            var bgGo = new GameObject("JoystickBackground", typeof(Image), typeof(EventTrigger));
             bgGo.transform.SetParent(canvas, false);
             var bgRect = bgGo.GetComponent<RectTransform>();
             bgRect.anchorMin = new Vector2(0, 0);
@@ -291,31 +471,15 @@ namespace EchoLocation.EditorTools
             knobRect.sizeDelta = new Vector2(100, 100);
             knobGo.GetComponent<Image>().color = new Color(1, 1, 1, 0.4f);
 
-            const float radius = 100f;
-            void UpdateKnob(BaseEventData data)
-            {
-                var eventData = (PointerEventData)data;
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    bgRect, eventData.position, eventData.pressEventCamera, out var local);
-                var clamped = Vector2.ClampMagnitude(local, radius);
-                knobRect.anchoredPosition = clamped;
-                touchUi.SetMoveAxis(clamped / radius);
-            }
-            void ResetKnob(BaseEventData data)
-            {
-                knobRect.anchoredPosition = Vector2.zero;
-                touchUi.SetMoveAxis(Vector2.zero);
-            }
-
-            var trigger = bgGo.AddComponent<EventTrigger>();
-            AddEntry(trigger, EventTriggerType.PointerDown, UpdateKnob);
-            AddEntry(trigger, EventTriggerType.Drag, UpdateKnob);
-            AddEntry(trigger, EventTriggerType.PointerUp, ResetKnob);
+            touchUi.joystickBackground = bgRect;
+            touchUi.joystickKnob = knobRect;
+            touchUi.joystickRadius = 100f;
+            touchUi.joystickTrigger = bgGo.GetComponent<EventTrigger>();
         }
 
         private static void BuildVoiceButton(Transform canvas, TouchUiSource touchUi)
         {
-            var go = new GameObject("VoiceButton", typeof(Image));
+            var go = new GameObject("VoiceButton", typeof(Image), typeof(EventTrigger));
             go.transform.SetParent(canvas, false);
             var rect = go.GetComponent<RectTransform>();
             rect.anchorMin = new Vector2(1, 0);
@@ -324,12 +488,12 @@ namespace EchoLocation.EditorTools
             rect.sizeDelta = new Vector2(220, 220);
             go.GetComponent<Image>().color = new Color(1, 1, 1, 0.25f);
 
-            AddPointerDownTrigger(go, touchUi.RaiseVoicePressed);
+            touchUi.voiceButtonTrigger = go.GetComponent<EventTrigger>();
         }
 
         private static void BuildPauseButton(Transform canvas, TouchUiSource touchUi)
         {
-            var go = new GameObject("PauseButton", typeof(Image));
+            var go = new GameObject("PauseButton", typeof(Image), typeof(EventTrigger));
             go.transform.SetParent(canvas, false);
             var rect = go.GetComponent<RectTransform>();
             rect.anchorMin = new Vector2(1, 1);
@@ -338,27 +502,7 @@ namespace EchoLocation.EditorTools
             rect.sizeDelta = new Vector2(80, 80);
             go.GetComponent<Image>().color = new Color(1, 1, 1, 0.2f);
 
-            AddPointerDownTrigger(go, touchUi.RaisePausePressed);
-        }
-
-        // Routes every touch interaction through Unity's own EventTrigger
-        // rather than a project-defined class implementing IPointerDownHandler/
-        // IDragHandler/IPointerUpHandler: a release IL2CPP build corrupts the
-        // Gameplay scene's data on load (SIGTRAP, "Position out of bounds")
-        // the instant ANY such custom class exists in the build, with
-        // managed/engine code stripping enabled - confirmed on a real device
-        // by bisecting down to a single class, not yet filed upstream.
-        // EventTrigger is Unity's own type and isn't affected.
-        private static void AddPointerDownTrigger(GameObject go, UnityEngine.Events.UnityAction onPointerDown)
-        {
-            AddEntry(go.AddComponent<EventTrigger>(), EventTriggerType.PointerDown, _ => onPointerDown());
-        }
-
-        private static void AddEntry(EventTrigger trigger, EventTriggerType type, UnityEngine.Events.UnityAction<BaseEventData> callback)
-        {
-            var entry = new EventTrigger.Entry { eventID = type };
-            entry.callback.AddListener(callback);
-            trigger.triggers.Add(entry);
+            touchUi.pauseButtonTrigger = go.GetComponent<EventTrigger>();
         }
 
         private static PauseOverlay BuildPauseOverlay(Transform canvas)

@@ -28,11 +28,18 @@ revealed surfaces hold, then fade, then forget -> voice again.
   loses 60% strength per bounce, is not drawn past 2 bounces, and dies at
   life distance (1.5× room width).
 - **Reveal** — a surface point lights up at `t = 2 × distance ÷ waveSpeed`
-  after the voice, gated on a clear line of sight to the player at that
-  moment (occluded points stay dark even if a ray touched them).
+  after the voice, gated on (1) a clear line of sight to the player at that
+  moment (occluded points stay dark even if a ray touched them, with no
+  exemption for a shared collider - wall-occludes-wall counts) and (2) no
+  intervening reflection: a ray that struck a second surface before this one
+  does not register as a reveal at all, even if that second surface has its
+  own clear line of sight back to the player.
 - **Memory** — per revealed point: Hold (4s, full) -> Fade (3s, to black)
   -> Forgotten. A new echo resets the timer to full.
-- **Voice cooldown** — 0.5s between presses.
+- **Voice cooldown** — one wave active at a time; a press while the current
+  wave is still visible is ignored. The next press is accepted 0.5s after
+  the current wave has fully faded (its trailing ring has left the screen),
+  not 0.5s after the previous press.
 
 Engine-free (`Core`, no engine reference): bounce-attenuation curve,
 life-distance cutoff, the memory state machine and its timer math, the

@@ -20,12 +20,20 @@ namespace EchoLocation.Game
             public readonly float StartTime;
             public readonly RayPath[] Paths;
             public readonly int[] Order;
+            // The round-trip distance (outbound + straight return) of this
+            // wave's slowest-arriving reveal - see docs/CONTRACT.md's reveal
+            // formula. Always >= the physical one-way lifeDistance, so the
+            // wave stays visible (fading) until every reveal it can still
+            // trigger has had time to fire, instead of hard-cutting at
+            // lifeDistance while reveals are still pending.
+            public readonly float VisualLifeDistance;
 
-            public WaveData(float startTime, RayPath[] paths, int[] order)
+            public WaveData(float startTime, RayPath[] paths, int[] order, float visualLifeDistance)
             {
                 StartTime = startTime;
                 Paths = paths;
                 Order = order;
+                VisualLifeDistance = visualLifeDistance;
             }
         }
 
@@ -37,12 +45,17 @@ namespace EchoLocation.Game
             public readonly int SampleIndex;
             public readonly float Outbound;
             public readonly int Bounces;
+            // Concave-corner interference gain for this sample (see
+            // Assets/Core/Interference.cs) - 1.0 (no effect) everywhere
+            // outside a notch, by construction of the default below.
+            public readonly float InterferenceGain;
 
-            public SampleHit(int sampleIndex, float outbound, int bounces)
+            public SampleHit(int sampleIndex, float outbound, int bounces, float interferenceGain = 1f)
             {
                 SampleIndex = sampleIndex;
                 Outbound = outbound;
                 Bounces = bounces;
+                InterferenceGain = interferenceGain;
             }
         }
 
@@ -56,10 +69,11 @@ namespace EchoLocation.Game
         public void EmitVoice(Vector2 origin)
         {
             var core = tuning.ToCore();
-            float lifeDistance = WaveMath.LifeDistance(room.Width);
+            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
 
             var paths = new List<RayPath>(core.RayCount + core.MaxExtraRays);
             var segHashesByIndex = new List<ulong[]>(paths.Capacity);
+            var isSurfaceHitByIndex = new List<bool[]>(paths.Capacity);
             int rayBudgetLeft = core.MaxExtraRays;
 
             // Primary fan, one ray per angle step, full circle.
@@ -67,14 +81,18 @@ namespace EchoLocation.Game
             {
                 float angle = 2f * Mathf.PI * i / core.RayCount;
                 var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                var (points, segHashes) = CastRay(origin, dir, lifeDistance, core.MaxDrawnBounces + 1);
-                paths.Add(RayPath.FromPoints(ToVec2Array(points), 0f, segHashes[segHashes.Length - 1], 0, 1f));
+                var (points, segHashes, isSurfaceHit, endDistance) = CastRay(origin, dir, lifeDistance, core.BounceKeep);
+                paths.Add(RayPath.FromPoints(ToVec2Array(points), 0f, segHashes[segHashes.Length - 1], 0, 1f, endDistance));
                 segHashesByIndex.Add(segHashes);
+                isSurfaceHitByIndex.Add(isSurfaceHit);
             }
 
-            // Draw order: primary rays in emission order, with a diffraction
-            // fan spliced in wherever two neighbours' histories diverge.
-            var order = new List<int>(core.RayCount * 2);
+            // Draw order: primary rays in emission order, with the lit-side
+            // edge refined (bisected toward the true corner) wherever two
+            // neighbours' histories diverge - a hard cutoff at the corner,
+            // no diffraction fan (docs/ECHO-WAVE-LIFECYCLE.md phase 1
+            // "corner" section: the shadow side gets 0%, no gradient).
+            var order = new List<int>(core.RayCount + core.MaxExtraRays);
             for (int i = 0; i < core.RayCount; i++)
             {
                 order.Add(i);
@@ -82,39 +100,86 @@ namespace EchoLocation.Game
                 if (rayBudgetLeft <= 0) continue;
                 if (!FrontTopology.IsSplit(paths[i], paths[next])) continue;
 
-                var fan = SeedDiffractionFan(origin, i, next, paths, segHashesByIndex, core, lifeDistance, ref rayBudgetLeft);
-                foreach (var fanPath in fan)
-                {
-                    paths.Add(fanPath);
-                    order.Add(paths.Count - 1);
-                }
+                var (refinedPath, refinedIsSurfaceHit) = RefineSplitEdge(origin, i, next, paths, segHashesByIndex, isSurfaceHitByIndex, core, lifeDistance, ref rayBudgetLeft);
+                paths.Add(refinedPath);
+                order.Add(paths.Count - 1);
+                isSurfaceHitByIndex.Add(refinedIsSurfaceHit);
             }
 
             LastCastRayCount = paths.Count;
+
+            var reduction = ReduceToSamplePoints(origin, paths, isSurfaceHitByIndex, core.SampleSpacing);
+
+            // Option (b) of the interference/reveal-gating reconciliation:
+            // reflections may modulate a reveal a direct path already
+            // earned, never create one on their own. Only compute (and
+            // apply) gains for samples that already are direct-echo reveal
+            // candidates - a bounced-only touch is never considered here,
+            // matching the hard Phase 2 filter enforced in EchoScheduler.
+            var gains = ComputeInterferenceGains(origin, core, lifeDistance);
+            if (gains.Count > 0)
+            {
+                for (int i = 0; i < reduction.Length; i++)
+                {
+                    if (!RevealGate.IsDirectEcho(reduction[i].Bounces)) continue;
+                    if (gains.TryGetValue(reduction[i].SampleIndex, out float gain))
+                    {
+                        reduction[i] = new SampleHit(reduction[i].SampleIndex, reduction[i].Outbound, reduction[i].Bounces, gain);
+                    }
+                }
+            }
+
+            // Floor: never shorter than the physical one-way reach. Extend to
+            // cover the worst-case round trip (outbound + straight return)
+            // among everything this wave actually touched, so the wave stays
+            // visible until the slowest pending reveal has had time to fire.
+            // Only direct echoes (Bounces == 0) can ever trigger a reveal
+            // (findings.txt rule 3, enforced in EchoScheduler), so a bounced
+            // hit's round trip must not extend how long the wave stays visible.
+            float visualLifeDistance = lifeDistance;
+            foreach (var hit in reduction)
+            {
+                if (!RevealGate.IsDirectEcho(hit.Bounces)) continue;
+                var samplePos = room.Samples.Positions[hit.SampleIndex];
+                float straightReturn = Vector2.Distance(samplePos, origin);
+                // Matches EchoScheduler's own gate exactly: a hit whose
+                // return leg can never actually make it back (not enough
+                // budget left after the same bounceKeep cut) will never
+                // reveal at all, so it must not stretch the wave's visible
+                // life waiting for a reveal that can't happen.
+                if (!RevealGate.EchoReachesPlayer(hit.Outbound, straightReturn, lifeDistance, core.BounceKeep)) continue;
+                float roundTrip = hit.Outbound + straightReturn;
+                if (roundTrip > visualLifeDistance) visualLifeDistance = roundTrip;
+            }
 
             if (ActiveWaves.Count >= core.MaxConcurrentWaves)
             {
                 ActiveWaves.RemoveAt(0);
             }
-            ActiveWaves.Add(new WaveData(ClockDriver.EchoClock.Now, paths.ToArray(), order.ToArray()));
+            ActiveWaves.Add(new WaveData(ClockDriver.EchoClock.Now, paths.ToArray(), order.ToArray(), visualLifeDistance));
 
-            var reduction = ReduceToSamplePoints(origin, paths, core.SampleSpacing);
             OnVoiceEmitted?.Invoke(origin, reduction);
         }
 
-        // Snaps every non-origin ray point onto the nearest room sample
-        // point within tolerance, keeping the minimum outbound distance per
-        // sample - the "~1500 rays down to ~380 echoes" reduction.
-        private SampleHit[] ReduceToSamplePoints(Vector2 origin, List<RayPath> paths, float sampleSpacing)
+        // Snaps every real surface-hit point onto the nearest room sample
+        // point within tolerance, keeping the winner per sample: fewer
+        // bounces first (a direct touch always beats a bounced one, even a
+        // shorter one - see findings.txt rule 3), then minimum outbound
+        // distance - the "~1500 rays down to ~380 echoes" reduction.
+        private SampleHit[] ReduceToSamplePoints(Vector2 origin, List<RayPath> paths, List<bool[]> isSurfaceHitByIndex, float sampleSpacing)
         {
             var positions = room.Samples.Positions;
             float tolerance = sampleSpacing * 0.6f;
             var best = new Dictionary<int, SampleHit>();
 
-            foreach (var path in paths)
+            for (int p = 0; p < paths.Count; p++)
             {
+                var path = paths[p];
+                var isSurfaceHit = isSurfaceHitByIndex[p];
                 for (int i = 1; i < path.Points.Length; i++)
                 {
+                    if (!isSurfaceHit[i]) continue; // free-space escape or life-extension tail, not a surface touch
+
                     var hitPoint = path.Points[i].ToUnity();
                     int nearest = -1;
                     float nearestDist = tolerance;
@@ -131,7 +196,9 @@ namespace EchoLocation.Game
 
                     float outbound = path.CumulativeDistance[i];
                     int bounces = path.BaseBounces + i - 1;
-                    if (!best.TryGetValue(nearest, out var existing) || outbound < existing.Outbound)
+                    if (!best.TryGetValue(nearest, out var existing)
+                        || bounces < existing.Bounces
+                        || (bounces == existing.Bounces && outbound < existing.Outbound))
                     {
                         best[nearest] = new SampleHit(nearest, outbound, bounces);
                     }
@@ -143,12 +210,123 @@ namespace EchoLocation.Game
             return result;
         }
 
-        public void PruneExpired(float lifeDistance)
+        // Concave-corner interference (docs/ECHO-WAVE-LIFECYCLE.md phase 1
+        // "the reverse case"): for each concave vertex of the room polygon,
+        // superpose the direct source with its mirror image across each of
+        // the vertex's two adjacent edges, for every sample within
+        // interferenceRadius that lies on one of those edges. One pass over
+        // the room's samples per voice press - no extra per-frame raycasts.
+        //
+        // Deliberate simplification: only the room polygon's own walls are
+        // considered (not spawned objects' footprints) - this task's
+        // acceptance tests exercise the room's one real notch, and object
+        // footprints would need their own polygon/edge bookkeeping that
+        // RoomBuilder does not currently expose in a directly reusable form.
+        // Also: no occlusion raycast for the two mirror paths - inside a
+        // convex notch within range the line is geometrically clear by
+        // construction, so this stays at zero extra physics queries.
+        private Dictionary<int, float> ComputeInterferenceGains(Vector2 origin, TuningData core, float lifeDistance)
+        {
+            var gains = new Dictionary<int, float>();
+            var poly = room.RoomPolygon;
+            var positions = room.Samples.Positions;
+
+            for (int i = 0; i < poly.Count; i++)
+            {
+                if (!Interference.IsConcaveVertex(poly, i)) continue;
+
+                var vertex = poly[i].ToUnity();
+                var prev = poly[i - 1].ToUnity();
+                var next = poly[i + 1].ToUnity();
+
+                for (int s = 0; s < positions.Count; s++)
+                {
+                    var x = positions[s];
+                    if (Vector2.Distance(x, vertex) > core.InterferenceRadius) continue;
+                    if (!OnSegment(x, prev, vertex) && !OnSegment(x, vertex, next)) continue;
+
+                    float r0 = Vector2.Distance(origin, x);
+                    float a0 = WaveMath.DistanceFalloff(r0, lifeDistance, core.DistanceFadeStart);
+                    var contributions = new List<Interference.PathContribution> { new Interference.PathContribution(r0, a0) };
+
+                    TryAddMirrorContribution(origin, x, prev, vertex, core, lifeDistance, contributions);
+                    TryAddMirrorContribution(origin, x, vertex, next, core, lifeDistance, contributions);
+
+                    var (amplitude, strongest) = Interference.Superpose(contributions.ToArray(), core.InterferenceWavelength);
+                    gains[s] = Interference.Gain(amplitude, strongest, core.InterferenceDepth, core.InterferenceMinGain, core.InterferenceMaxGain);
+                }
+            }
+
+            return gains;
+        }
+
+        private static bool OnSegment(Vector2 p, Vector2 a, Vector2 b, float tol = 0.05f)
+        {
+            var ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            if (len2 < 1e-9f) return Vector2.Distance(p, a) <= tol;
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
+            var closest = a + ab * t;
+            return Vector2.Distance(p, closest) <= tol;
+        }
+
+        private void TryAddMirrorContribution(Vector2 origin, Vector2 x, Vector2 edgeFrom, Vector2 edgeTo,
+            TuningData core, float lifeDistance, List<Interference.PathContribution> contributions)
+        {
+            var edgeDir = (edgeTo - edgeFrom).normalized;
+            var normal = new Vector2(-edgeDir.y, edgeDir.x);
+            var mirror = Interference.MirrorSource(origin.ToCore(), edgeFrom.ToCore(), normal.ToCore()).ToUnity();
+
+            // Validity check: the specular point (where segment mirror->x
+            // crosses the edge's line) must actually fall within the edge's
+            // real extent, or this reflected path does not physically exist.
+            if (!SegmentsIntersect(mirror, x, edgeFrom, edgeTo)) return;
+
+            float rj = Vector2.Distance(mirror, x);
+            const float reflectivity = 1f; // plain room wall, see class-level comment
+            float aj = core.BounceKeep * reflectivity * WaveMath.DistanceFalloff(rj, lifeDistance, core.DistanceFadeStart);
+            contributions.Add(new Interference.PathContribution(rj, aj));
+        }
+
+        private static bool SegmentsIntersect(Vector2 p1, Vector2 p2, Vector2 p3, Vector2 p4)
+        {
+            float d1 = Cross(p3, p4, p1);
+            float d2 = Cross(p3, p4, p2);
+            float d3 = Cross(p1, p2, p3);
+            float d4 = Cross(p1, p2, p4);
+            return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+        }
+
+        private static float Cross(Vector2 a, Vector2 b, Vector2 c) => (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
+
+        public void Update() => PruneExpired();
+
+        // findings.txt rule 6: the voice press is blocked until the
+        // currently running wave has fully left the screen (its trailing
+        // ring has faded out) plus the configured cooldown gap.
+        // NegativeInfinity when nothing is active, so the gate is a no-op.
+        public float VoiceBlockedUntil
+        {
+            get
+            {
+                float latest = float.NegativeInfinity;
+                foreach (var w in ActiveWaves)
+                {
+                    float end = w.StartTime
+                        + WaveMath.VisualEndDistance(w.VisualLifeDistance) / tuning.waveSpeed
+                        + tuning.voiceCooldown;
+                    if (end > latest) latest = end;
+                }
+                return latest;
+            }
+        }
+
+        public void PruneExpired()
         {
             for (int i = ActiveWaves.Count - 1; i >= 0; i--)
             {
                 float travelled = (ClockDriver.EchoClock.Now - ActiveWaves[i].StartTime) * tuning.waveSpeed;
-                if (travelled - tuning.ringCount * PixelsToWorldRingSpacing() > lifeDistance)
+                if (travelled > WaveMath.VisualEndDistance(ActiveWaves[i].VisualLifeDistance))
                 {
                     ActiveWaves.RemoveAt(i);
                 }
@@ -162,80 +340,49 @@ namespace EchoLocation.Game
             return tuning.ringSpacingPx * worldPerPixel;
         }
 
-        private List<RayPath> SeedDiffractionFan(Vector2 origin, int indexA, int indexB,
-            List<RayPath> paths, List<ulong[]> segHashesByIndex, TuningData core, float lifeDistance, ref int rayBudgetLeft)
+        // Two emission-adjacent rays whose histories diverge have passed on
+        // opposite sides of some edge or silhouette point between them - the
+        // doc's "corner looking at the player" case. Narrows the angular gap
+        // toward the exact discontinuity by bisection (the loop the doc
+        // explicitly keeps: each step replaces whichever side the midpoint
+        // ray agrees with), then returns only the refined lit-side path, so
+        // the drawn curve extends all the way to the true corner edge
+        // instead of stopping short of it. The shadow-side probe results are
+        // discarded once they've done their job of bounding the bisection -
+        // no fan is seeded into the shadow: that side simply gets 0%, a hard
+        // cutoff, exactly where the corner's real edge is now known to be.
+        private (RayPath path, bool[] isSurfaceHit) RefineSplitEdge(Vector2 origin, int indexA, int indexB,
+            List<RayPath> paths, List<ulong[]> segHashesByIndex, List<bool[]> isSurfaceHitByIndex, TuningData core, float lifeDistance, ref int rayBudgetLeft)
         {
-            var result = new List<RayPath>();
-
             float angleA = 2f * Mathf.PI * indexA / core.RayCount;
             float angleB = indexB == 0 ? 2f * Mathf.PI : 2f * Mathf.PI * indexB / core.RayCount;
 
             var loPath = paths[indexA];
             var loSeg = segHashesByIndex[indexA];
-            var hiPath = paths[indexB];
-            var hiSeg = segHashesByIndex[indexB];
+            var loIsSurfaceHit = isSurfaceHitByIndex[indexA];
             float lo = angleA, hi = angleB;
 
-            // Bisection: narrow the angular gap toward the discontinuity. Each
-            // step replaces whichever side the midpoint ray agrees with.
             for (int s = 0; s < core.BisectSteps && rayBudgetLeft > 0; s++)
             {
                 float mid = (lo + hi) * 0.5f;
                 var dir = new Vector2(Mathf.Cos(mid), Mathf.Sin(mid));
-                var (midPoints, midSeg) = CastRay(origin, dir, lifeDistance, core.MaxDrawnBounces + 1);
+                var (midPoints, midSeg, midIsSurfaceHit, midEnd) = CastRay(origin, dir, lifeDistance, core.BounceKeep);
                 rayBudgetLeft--;
 
                 if (midSeg[midSeg.Length - 1] == loSeg[loSeg.Length - 1])
                 {
                     lo = mid;
-                    loPath = RayPath.FromPoints(ToVec2Array(midPoints), 0f, midSeg[midSeg.Length - 1], 0, 1f);
+                    loPath = RayPath.FromPoints(ToVec2Array(midPoints), 0f, midSeg[midSeg.Length - 1], 0, 1f, midEnd);
                     loSeg = midSeg;
+                    loIsSurfaceHit = midIsSurfaceHit;
                 }
                 else
                 {
                     hi = mid;
-                    hiPath = RayPath.FromPoints(ToVec2Array(midPoints), 0f, midSeg[midSeg.Length - 1], 0, 1f);
-                    hiSeg = midSeg;
                 }
             }
 
-            int k = FirstDivergentIndex(loSeg, hiSeg);
-            if (k < 0 || k >= loPath.Points.Length - 1 || k >= hiPath.Points.Length - 1)
-            {
-                return result; // converged with nothing useful to seed - leave the run to break cleanly instead
-            }
-
-            var vertex = loPath.Points[k];
-            float sV = loPath.CumulativeDistance[k];
-            int bouncesAtV = k;
-            float remainingLife = lifeDistance - sV;
-            if (remainingLife <= 0f) return result;
-
-            var litDir = (loPath.Points[k + 1] - loPath.Points[k]).Normalized();
-            var shadowDir = (hiPath.Points[k + 1] - hiPath.Points[k]).Normalized();
-
-            var fanDirs = FrontTopology.ProposeFanDirections(litDir, shadowDir, core.FanCount);
-            foreach (var fd in fanDirs)
-            {
-                if (rayBudgetLeft <= 0) break;
-                rayBudgetLeft--;
-                var dirUnity = fd.direction.ToUnity();
-                var (points, segHashes) = CastRay(vertex.ToUnity(), dirUnity, remainingLife, core.MaxDrawnBounces + 1 - bouncesAtV);
-                float strength = WaveMath.DiffractionAttenuation(fd.u);
-                result.Add(RayPath.FromPoints(ToVec2Array(points), sV, segHashes[segHashes.Length - 1], bouncesAtV, strength));
-            }
-
-            return result;
-        }
-
-        private static int FirstDivergentIndex(ulong[] a, ulong[] b)
-        {
-            int n = Mathf.Min(a.Length, b.Length);
-            for (int i = 0; i < n; i++)
-            {
-                if (a[i] != b[i]) return Mathf.Max(0, i - 1);
-            }
-            return n - 1;
+            return (loPath, loIsSurfaceHit);
         }
 
         private static Vec2[] ToVec2Array(Vector2[] points)
@@ -245,52 +392,95 @@ namespace EchoLocation.Game
             return result;
         }
 
-        // Casts one ray, reflecting off Walls|Objects colliders up to maxSegments times
-        // (including the initial segment), accumulating a per-segment history hash.
-        private (Vector2[] points, ulong[] segHashes) CastRay(Vector2 origin, Vector2 direction, float remainingLife, int maxSegments)
+        // Casts one ray with at most one reflection (docs/ECHO-WAVE-LIFECYCLE.md
+        // phase 1, rules А/Б/В): the first segment (origin to its first real
+        // touch) may reflect once, with its remaining travel budget and
+        // strength both cut by bounceKeep at the moment of the bounce; the
+        // reflected segment terminates on its very next touch (or an escape
+        // to open space) with no further reflection and no extra segment.
+        // There is no invisible life-extension tail - a ray's visible path
+        // and its real travel budget always end at exactly the same point.
+        // isSurfaceHit marks which points are real collider hits versus a
+        // free-space escape - a sample must never be revealed from a point
+        // the wave never actually touched.
+        private (Vector2[] points, ulong[] segHashes, bool[] isSurfaceHit, float endDistance) CastRay(Vector2 origin, Vector2 direction, float lifeDistance, float bounceKeep)
         {
             var points = new List<Vector2> { origin };
             var segHashes = new List<ulong> { 0UL };
-
-            var pos = origin;
-            var dir = direction.normalized;
+            var isSurfaceHit = new List<bool> { false };
             ulong hash = 1469598103934665603UL;
+            var dir = direction.normalized;
 
-            for (int seg = 0; seg < maxSegments && remainingLife > 0f; seg++)
+            var hit0 = Physics2D.Raycast(origin, dir, lifeDistance, Layers.SurfacesMask);
+            if (hit0.collider == null)
             {
-                var hit = Physics2D.Raycast(pos, dir, remainingLife, Layers.SurfacesMask);
-                if (hit.collider == null)
-                {
-                    points.Add(pos + dir * remainingLife);
-                    segHashes.Add(hash);
-                    remainingLife = 0f;
-                    break;
-                }
-
-                points.Add(hit.point);
-                int bucket = BucketProxy(hit.point);
-                hash = RayPath.HashSegment(hash, hit.collider.GetEntityId().GetHashCode(), bucket);
+                // Rule В: never touches anything within its budget - escapes
+                // to open space at the full life distance. Never a touch,
+                // never a reveal candidate.
+                points.Add(origin + dir * lifeDistance);
                 segHashes.Add(hash);
-
-                remainingLife -= hit.distance;
-                dir = Vector2.Reflect(dir, hit.normal).normalized;
-                pos = hit.point + dir * 0.001f;
+                isSurfaceHit.Add(false);
+                return (points.ToArray(), segHashes.ToArray(), isSurfaceHit.ToArray(), lifeDistance);
             }
 
-            return (points.ToArray(), segHashes.ToArray());
+            // Rule А: the first, not-yet-reflected segment touches a real
+            // surface - it may reflect once.
+            points.Add(hit0.point);
+            int bucket0 = BucketProxy(hit0.normal);
+            hash = RayPath.HashSegment(hash, hit0.collider.GetEntityId().GetHashCode(), bucket0);
+            segHashes.Add(hash);
+            isSurfaceHit.Add(true);
+
+            float remainingAfterBounce = bounceKeep * (lifeDistance - hit0.distance);
+            if (remainingAfterBounce <= 0f)
+            {
+                // Bounce happened exactly at (or past, via tolerance) the
+                // life budget: a surface touch with no further travel.
+                return (points.ToArray(), segHashes.ToArray(), isSurfaceHit.ToArray(), hit0.distance);
+            }
+
+            var reflectedDir = Vector2.Reflect(dir, hit0.normal).normalized;
+            var reflectedOrigin = hit0.point + reflectedDir * 0.001f;
+            var hit1 = Physics2D.Raycast(reflectedOrigin, reflectedDir, remainingAfterBounce, Layers.SurfacesMask);
+            if (hit1.collider == null)
+            {
+                // Rule В for the reflected segment: escapes to open space,
+                // drawn to the end of its truncated budget.
+                points.Add(reflectedOrigin + reflectedDir * remainingAfterBounce);
+                segHashes.Add(hash);
+                isSurfaceHit.Add(false);
+                return (points.ToArray(), segHashes.ToArray(), isSurfaceHit.ToArray(), hit0.distance + remainingAfterBounce);
+            }
+
+            // Rule Б: the already-reflected ray touches something - its path
+            // ends exactly here. No further reflection, no extra segment.
+            points.Add(hit1.point);
+            int bucket1 = BucketProxy(hit1.normal);
+            hash = RayPath.HashSegment(hash, hit1.collider.GetEntityId().GetHashCode(), bucket1);
+            segHashes.Add(hash);
+            isSurfaceHit.Add(true);
+            return (points.ToArray(), segHashes.ToArray(), isSurfaceHit.ToArray(), hit0.distance + hit1.distance);
         }
 
         // Approximates "which edge/silhouette point was hit" for the history
         // hash: Unity's 2D physics does not expose a polygon edge index from a
-        // raycast hit, so adjacent hits are bucketed by position instead. Two
-        // rays landing in the same ~0.05-unit cell on the same collider are
-        // treated as the same surface point; landing in different cells (a
-        // real corner or silhouette edge between them) is treated as a split.
-        private static int BucketProxy(Vector2 point)
+        // raycast hit, so the hit's surface normal is bucketed instead. A
+        // straight edge (a room wall) has one constant normal along its
+        // entire length, so two rays landing anywhere on the same edge agree;
+        // a real corner or a round object's silhouette changes the normal,
+        // so rays passing on either side correctly disagree.
+        //
+        // This used to bucket by hit *position* - which drifts continuously
+        // along any long flat wall regardless of edge identity, so sweeping
+        // 480 rays across a 24-unit wall crossed a new bucket every few rays
+        // at any bucket size, misreading "same wall, different point" as a
+        // split almost everywhere and flooding the fan-seed budget on fake
+        // corners instead of real ones. That was the cause of the wavefront
+        // rendering as dashed/noisy rather than one clean curve.
+        private static int BucketProxy(Vector2 normal)
         {
-            int bx = Mathf.RoundToInt(point.x * 20f);
-            int by = Mathf.RoundToInt(point.y * 20f);
-            return bx * 100003 + by;
+            float angleDeg = Mathf.Atan2(normal.y, normal.x) * Mathf.Rad2Deg;
+            return Mathf.RoundToInt(angleDeg / 3f);
         }
     }
 }

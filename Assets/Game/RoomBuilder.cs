@@ -14,10 +14,58 @@ namespace EchoLocation.Game
         public Vector2 playerSpawn = new Vector2(-4, -2);
         public int seed = 1;
 
+        // Overrides the hardcoded RoomPoints heptagon below when set (3+
+        // points) - lets a test/experiment scene (built by SceneBuilder) use
+        // a simple isolated room shape instead of the shipping game's fixed
+        // layout, without touching that layout at all. Vector2, not Vec2:
+        // Vec2 has no [Serializable] (deliberately - Core stays engine-free)
+        // so Unity silently drops it across a scene save/reload; Vector2
+        // survives serialization and converts at this Game-layer boundary.
+        public Vector2[] customRoomPoints;
+
+        // Contract §2 keeps objects in the default build (5-8 per run); this
+        // toggle only lets a specific scene opt out (e.g. the ruler-overlay
+        // measurement build) without deleting BuildObjects()/ObjectPlacement.
+        public bool spawnObjects = true;
+
+        // A polygon vertex where both adjacent samples (the incoming edge's
+        // last sample and the outgoing edge's first - same world position,
+        // per SurfaceSampling.Subdivide's inclusive endpoints) are tracked
+        // for CornerMarkers. Circular objects (the pillar) have no real
+        // corners and contribute none of these.
+        public readonly struct Corner
+        {
+            public readonly Vector2 Position;
+            public readonly int IncomingSampleIndex;
+            public readonly int OutgoingSampleIndex;
+            public readonly Vector2 IncomingEdgeDir;
+            public readonly Vector2 OutgoingEdgeDir;
+
+            public Corner(Vector2 position, int incomingSampleIndex, int outgoingSampleIndex,
+                Vector2 incomingEdgeDir, Vector2 outgoingEdgeDir)
+            {
+                Position = position;
+                IncomingSampleIndex = incomingSampleIndex;
+                OutgoingSampleIndex = outgoingSampleIndex;
+                IncomingEdgeDir = incomingEdgeDir;
+                OutgoingEdgeDir = outgoingEdgeDir;
+            }
+        }
+
         public Polygon RoomPolygon { get; private set; }
         public SurfaceSampleSet Samples { get; private set; }
         public List<GameObject> SpawnedObjects { get; } = new List<GameObject>();
         public float Width { get; private set; }
+
+        // Count of the room polygon's own corners (always 7, RoomPoints'
+        // length), captured right after BuildWalls() adds them - even if
+        // spawnObjects later appends more Corners entries for objects,
+        // callers that only want the room's own corners (e.g. WallRuler's
+        // corner letters) can slice Corners to this length.
+        public int RoomCornerCount { get; private set; }
+
+        private readonly List<Corner> _corners = new List<Corner>();
+        public IReadOnlyList<Corner> Corners => _corners;
 
         private static readonly Vec2[] RoomPoints =
         {
@@ -27,22 +75,29 @@ namespace EchoLocation.Game
 
         public void Build()
         {
-            RoomPolygon = new Polygon((Vec2[])RoomPoints.Clone());
+            Vec2[] roomPoints = RoomPoints;
+            if (customRoomPoints != null && customRoomPoints.Length >= 3)
+            {
+                roomPoints = new Vec2[customRoomPoints.Length];
+                for (int i = 0; i < customRoomPoints.Length; i++) roomPoints[i] = customRoomPoints[i].ToCore();
+            }
+            RoomPolygon = new Polygon((Vec2[])roomPoints.Clone());
             Samples = new SurfaceSampleSet();
+            _corners.Clear();
 
             float minX = float.MaxValue, maxX = float.MinValue;
-            foreach (var p in RoomPoints)
+            foreach (var p in roomPoints)
             {
                 minX = Mathf.Min(minX, p.X);
                 maxX = Mathf.Max(maxX, p.X);
             }
             Width = maxX - minX;
 
-            BuildWalls();
-            BuildObjects();
+            BuildWalls(roomPoints);
+            if (spawnObjects) BuildObjects();
         }
 
-        private void BuildWalls()
+        private void BuildWalls(Vec2[] roomPoints)
         {
             var wallsGo = new GameObject("Walls") { layer = Layers.Walls };
             wallsGo.transform.SetParent(transform, false);
@@ -50,21 +105,52 @@ namespace EchoLocation.Game
             edge.edgeRadius = 0f;
 
             var points = new List<Vector2>();
-            for (int i = 0; i <= RoomPoints.Length; i++)
+            for (int i = 0; i <= roomPoints.Length; i++)
             {
-                points.Add(RoomPoints[i % RoomPoints.Length].ToUnity());
+                points.Add(roomPoints[i % roomPoints.Length].ToUnity());
             }
             edge.SetPoints(points);
 
-            for (int i = 0; i < RoomPoints.Length; i++)
+            AddPolygonSamplesWithCorners(roomPoints, ccwInteriorIsLeft: true, owner: edge, materialId: 0);
+            RoomCornerCount = _corners.Count;
+        }
+
+        // Samples every edge of a closed polygon (world-space points) in
+        // order, recording each vertex's corner info (the sample indices and
+        // edge directions CornerMarkers needs) along the way. Shared by the
+        // room's own walls and every box-shaped object's polygon.
+        private void AddPolygonSamplesWithCorners(Vec2[] worldPoints, bool ccwInteriorIsLeft, Collider2D owner, int materialId)
+        {
+            int n = worldPoints.Length;
+            var incomingLastIndex = new int[n];
+            var outgoingFirstIndex = new int[n];
+            var incomingDir = new Vector2[n];
+            var outgoingDir = new Vector2[n];
+
+            for (int i = 0; i < n; i++)
             {
-                var a = RoomPoints[i];
-                var b = RoomPoints[(i + 1) % RoomPoints.Length];
-                var normal = SurfaceSampling.EdgeNormal(a, b, ccwInteriorIsLeft: true);
-                foreach (var p in SurfaceSampling.Subdivide(a, b, tuning.sampleSpacing))
+                var a = worldPoints[i];
+                var b = worldPoints[(i + 1) % n];
+                var normal = SurfaceSampling.EdgeNormal(a, b, ccwInteriorIsLeft);
+                var dir = (b - a).Normalized().ToUnity();
+                int next = (i + 1) % n;
+
+                var pts = SurfaceSampling.Subdivide(a, b, tuning.sampleSpacing);
+                for (int k = 0; k < pts.Length; k++)
                 {
-                    Samples.Add(p.ToUnity(), normal.ToUnity(), edge, materialId: 0);
+                    int idx = Samples.Count;
+                    Samples.Add(pts[k].ToUnity(), normal.ToUnity(), owner, materialId);
+                    if (k == 0) outgoingFirstIndex[i] = idx; // first sample of edge i, outgoing from vertex i
+                    if (k == pts.Length - 1) incomingLastIndex[next] = idx; // last sample of edge i, incoming to vertex i+1
                 }
+                outgoingDir[i] = dir;
+                incomingDir[next] = dir;
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                _corners.Add(new Corner(worldPoints[i].ToUnity(), incomingLastIndex[i], outgoingFirstIndex[i],
+                    incomingDir[i], outgoingDir[i]));
             }
         }
 
@@ -133,16 +219,9 @@ namespace EchoLocation.Game
 
         private void AddBoxSamples(Vector2 center, Vec2[] localPoly, int materialId, Collider2D owner)
         {
-            for (int i = 0; i < localPoly.Length; i++)
-            {
-                var a = localPoly[i] + center.ToCore();
-                var b = localPoly[(i + 1) % localPoly.Length] + center.ToCore();
-                var normal = SurfaceSampling.EdgeNormal(a, b, ccwInteriorIsLeft: false); // outward from the object
-                foreach (var p in SurfaceSampling.Subdivide(a, b, tuning.sampleSpacing))
-                {
-                    Samples.Add(p.ToUnity(), normal.ToUnity(), owner, materialId);
-                }
-            }
+            var worldPoly = new Vec2[localPoly.Length];
+            for (int i = 0; i < localPoly.Length; i++) worldPoly[i] = localPoly[i] + center.ToCore();
+            AddPolygonSamplesWithCorners(worldPoly, ccwInteriorIsLeft: false, owner, materialId); // outward from the object
         }
 
         private void AddPillarSamples(Vector2 center, float radius, int materialId, Collider2D owner)

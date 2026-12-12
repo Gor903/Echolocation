@@ -44,5 +44,27 @@ namespace EchoLocation.Tests
             cd.TryPress(0.3f); // blocked, must not reset the window
             Assert.IsTrue(cd.TryPress(0.5f));
         }
+
+        [Test]
+        public void TryPress_Rejects_WhileAWaveIsStillRunning()
+        {
+            var cd = new VoiceCooldown(0.5f);
+            Assert.IsFalse(cd.TryPress(10f, blockedUntil: 12f));
+        }
+
+        [Test]
+        public void TryPress_Allows_OnceTheWaveHasFinishedAndTheGapElapsed()
+        {
+            var cd = new VoiceCooldown(0.5f);
+            Assert.IsTrue(cd.TryPress(12f, blockedUntil: 12f));
+        }
+
+        [Test]
+        public void TryPress_StillRejects_SpamWithinCooldown_WhenNothingIsBlocking()
+        {
+            var cd = new VoiceCooldown(0.5f);
+            Assert.IsTrue(cd.TryPress(12f, blockedUntil: float.NegativeInfinity));
+            Assert.IsFalse(cd.TryPress(12.2f, blockedUntil: float.NegativeInfinity));
+        }
     }
 }

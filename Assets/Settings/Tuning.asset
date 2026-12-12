@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 105cb1f1d137a1591946424b8694ca9d, type: 3}
   m_Name: Tuning
   m_EditorClassIdentifier: EchoLocation.Game::EchoLocation.Game.TuningAsset
-  waveSpeed: 4
+  waveSpeed: 5
   rayCount: 480
   ringCount: 4
   ringStrengths:
@@ -22,9 +22,9 @@ MonoBehaviour:
   - 0.18
   ringSpacingPx: 7
   lineWidthPx: 1.5
-  lifeDistanceFactor: 1.5
+  lifeSeconds: 1.5
   bounceKeep: 0.6
-  maxDrawnBounces: 2
+  maxDrawnBounces: 1
   holdSeconds: 4
   fadeSeconds: 3
   voiceCooldown: 0.5
@@ -35,9 +35,20 @@ MonoBehaviour:
   sampleSpacing: 0.25
   maxSegment: 1.5
   bisectSteps: 6
-  fanCount: 10
-  maxExtraRays: 2000
-  maxConcurrentWaves: 4
+  maxExtraRays: 3000
+  maxConcurrentWaves: 1
   audioVoiceCap: 24
   maxLineCastsPerFrame: 64
-  distanceFadeStart: 0.6
+  distanceFadeStart: 0
+  interferenceWavelength: 1
+  interferenceDepth: 1
+  interferenceRadius: 2
+  interferenceRevealFloor: 0.35
+  interferenceMinGain: 0
+  interferenceMaxGain: 1.8
+  audioFadeGamma: 0.5
+  rulerMinorIntervalWorld: 1
+  rulerMajorEvery: 5
+  rulerMinorTickLengthPx: 6
+  rulerMajorTickLengthPx: 14
+  rulerDigitSizePx: 16

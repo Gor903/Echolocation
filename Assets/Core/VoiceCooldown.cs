@@ -25,5 +25,12 @@ namespace EchoLocation.Core
             _hasPressed = true;
             return true;
         }
+
+        // findings.txt rule 6: a new wave cannot start while one is still
+        // running, and there is a gap between waves. blockedUntil is the
+        // absolute time the current wave finishes fading plus that gap; the
+        // fixed-cooldown spam guard above still applies on top.
+        public bool TryPress(float now, float blockedUntil)
+            => now >= blockedUntil && TryPress(now);
     }
 }

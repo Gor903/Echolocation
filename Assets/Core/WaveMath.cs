@@ -7,14 +7,53 @@ namespace EchoLocation.Core
     {
         private static readonly float[] RingStrengths = { 1.00f, 0.60f, 0.35f, 0.18f };
 
+        // Legacy fixed-keep overload: kept so any caller not yet migrated to
+        // the configured-keep overload below still works unchanged.
         public static float BounceAttenuation(int bounces) => MathF.Pow(0.6f, bounces);
 
-        public static bool IsDrawn(int bounces, float travelled, float life)
-            => bounces <= 2 && travelled >= 0f && travelled <= life;
+        public static float BounceAttenuation(int bounces, float bounceKeep) => MathF.Pow(bounceKeep, bounces);
+
+        // Phase 1 rule А of docs/ECHO-WAVE-LIFECYCLE.md: cutting the
+        // remaining travel budget and the remaining strength by the same
+        // factor (bounceKeep) keeps arcLength == waveSpeed*elapsed true
+        // throughout - the reflected part of the front still moves at
+        // waveSpeed, it just ends sooner. hitDistance is how far along the
+        // ray the bounce happened; the kept remainder of (lifeDistance -
+        // hitDistance) is added back on top of it.
+        public static float ReflectedEndDistance(float hitDistance, float lifeDistance, float bounceKeep)
+            => hitDistance + bounceKeep * (lifeDistance - hitDistance);
+
+        // How far an echo can travel on its way back after touching a
+        // surface at hitDistance (outbound) - the same bounceKeep cut rule А
+        // applies, since the return leg is physically the same kind of
+        // reflection as any other bounce: ReflectedEndDistance(hitDistance,
+        // lifeDistance, bounceKeep) - hitDistance, simplified. A reveal must
+        // not fire unless this is at least the straight-line distance back
+        // to the player - otherwise the echo runs out of travel before it
+        // arrives and was never actually heard.
+        public static float EchoReturnBudget(float outbound, float lifeDistance, float bounceKeep)
+            => Math.Max(0f, bounceKeep * (lifeDistance - outbound));
+
+        public static bool IsDrawn(int bounces, int maxBounces, float travelled, float life)
+            => bounces <= maxBounces && travelled >= 0f && travelled <= life;
 
         public static float RingStrength(int ring) => RingStrengths[ring];
 
-        public static float LifeDistance(float roomWidth) => 1.5f * roomWidth;
+        // Life is a time budget, not a room-relative distance: a wave simply
+        // travels at waveSpeed for lifeSeconds, then it's done. A short
+        // lifeSeconds relative to the room means distant walls may fall
+        // outside echo range entirely - that's an intentional tuning
+        // trade-off, not a bug.
+        public static float LifeDistance(float waveSpeed, float lifeSeconds) => waveSpeed * lifeSeconds;
+
+        // The front distance at which the whole ring stack has fully left
+        // the screen. Since WaveFront.BuildRuns now freezes and fades the
+        // whole stack in lockstep (driven by frontDistance, not each ring's
+        // own travelled - see the Step 0 fix), every ring reaches 0 alpha at
+        // the same front distance as ring 0: the effective life itself, with
+        // no extra "+ ringCount*ringSpacing" tail needed to cover trailing
+        // rings still catching up.
+        public static float VisualEndDistance(float visualLifeDistance) => visualLifeDistance;
 
         // Full strength until fadeStart of the life distance, then a linear ramp to zero at life.
         public static float DistanceFalloff(float travelled, float life, float fadeStart)
@@ -26,10 +65,7 @@ namespace EchoLocation.Core
             return 1f - (t - fadeStart) / (1f - fadeStart);
         }
 
-        public static float CombinedAlpha(int ring, int bounces, float travelled, float life)
-            => RingStrength(ring) * BounceAttenuation(bounces) * DistanceFalloff(travelled, life, 0.6f);
-
-        // Strongest at the lit edge of a diffraction fan (u=0), weakest in deep shadow (u=1).
-        public static float DiffractionAttenuation(float u) => 0.85f - 0.5f * u;
+        public static float CombinedAlpha(int ring, int bounces, float travelled, float life, float fadeStart = 0.6f)
+            => RingStrength(ring) * BounceAttenuation(bounces) * DistanceFalloff(travelled, life, fadeStart);
     }
 }

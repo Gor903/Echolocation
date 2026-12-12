@@ -10,7 +10,7 @@ namespace EchoLocation.Core
         public float[] RingStrengths;
         public float RingSpacingPx;
         public float LineWidthPx;
-        public float LifeDistanceFactor;
+        public float LifeSeconds;
         public float BounceKeep;
         public int MaxDrawnBounces;
         public float HoldSeconds;
@@ -23,23 +23,28 @@ namespace EchoLocation.Core
         public float SampleSpacing;
         public float MaxSegment;
         public int BisectSteps;
-        public int FanCount;
-        public int MaxDiffractionGenerations;
         public int MaxExtraRays;
         public int MaxConcurrentWaves;
         public int AudioVoiceCap;
         public int MaxLineCastsPerFrame;
         public float DistanceFadeStart;
+        public float InterferenceWavelength;
+        public float InterferenceDepth;
+        public float InterferenceRadius;
+        public float InterferenceRevealFloor;
+        public float InterferenceMinGain;
+        public float InterferenceMaxGain;
+        public float AudioFadeGamma;
 
         public static TuningData Default => new TuningData
         {
-            WaveSpeed = 4f,
+            WaveSpeed = 2f,
             RayCount = 1500,
             RingCount = 4,
             RingStrengths = new[] { 1f, 0.6f, 0.35f, 0.18f },
             RingSpacingPx = 7f,
             LineWidthPx = 1.5f,
-            LifeDistanceFactor = 1.5f,
+            LifeSeconds = 1f,
             BounceKeep = 0.6f,
             MaxDrawnBounces = 2,
             HoldSeconds = 4f,
@@ -52,13 +57,18 @@ namespace EchoLocation.Core
             SampleSpacing = 0.25f,
             MaxSegment = 1.5f,
             BisectSteps = 8,
-            FanCount = 16,
-            MaxDiffractionGenerations = 2,
             MaxExtraRays = 3000,
-            MaxConcurrentWaves = 4,
+            MaxConcurrentWaves = 1,
             AudioVoiceCap = 24,
             MaxLineCastsPerFrame = 64,
-            DistanceFadeStart = 0.6f,
+            DistanceFadeStart = 0f,
+            InterferenceWavelength = 1.0f,
+            InterferenceDepth = 1.0f,
+            InterferenceRadius = 2.0f,
+            InterferenceRevealFloor = 0.35f,
+            InterferenceMinGain = 0.0f,
+            InterferenceMaxGain = 1.8f,
+            AudioFadeGamma = 0.5f,
         };
     }
 }

@@ -41,7 +41,7 @@ namespace EchoLocation.Game
                 src.dopplerLevel = 0f;
                 src.spread = 20f;
                 src.minDistance = 1f;
-                src.maxDistance = Mathf.Max(10f, WaveMath.LifeDistance(room != null ? room.Width : 24f));
+                src.maxDistance = Mathf.Max(10f, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds));
                 src.rolloffMode = AudioRolloffMode.Linear;
                 src.clip = _clickClip;
                 _pool[i] = src;
@@ -63,11 +63,16 @@ namespace EchoLocation.Game
             _ownVoiceSource.Play();
         }
 
-        public void TriggerEcho(Vector2 position, int bounces, float distance, int materialId)
+        public void TriggerEcho(Vector2 position, int bounces, float distance, int materialId, float interferenceGain = 1f)
         {
-            float life = WaveMath.LifeDistance(room.Width);
+            float life = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
             float reflectivity = MaterialReflectivity[Mathf.Clamp(materialId, 0, MaterialReflectivity.Length - 1)];
-            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces, distance, life, reflectivity);
+            // One shared fadeStart with the visual fade (docs/ECHO-WAVE-LIFECYCLE.md
+            // "Заметки": audio used to fade on a different curve than the
+            // ring), with a perceptual gamma on top so distant echoes don't
+            // go silent too fast - see Assets/Core/EchoAudioMath.cs.
+            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces, distance, life, reflectivity,
+                tuning.distanceFadeStart, tuning.audioFadeGamma, interferenceGain);
             if (volume < 0.01f) return;
 
             int slot = FindVoiceSlot(volume);
