@@ -81,6 +81,27 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
+        public IEnumerator AudioListener_SharesThePlane_WithEveryEchoSource()
+        {
+            // Regression test for a real silent-echo bug: the listener used
+            // to inherit the camera rig's -10 Z offset (CameraRig tracks the
+            // player at Z=-10 for orthographic rendering), while every echo
+            // source sits at Z=0 (the room's own plane). With spatialBlend=1
+            // and maxDistance=10 (EchoAudio.Awake), any source is then at
+            // least 10 units away in true 3D regardless of its real in-room
+            // distance - at or past maxDistance, Linear rolloff floors that
+            // to 0 volume, so every echo played but was inaudible. The
+            // player's own voice click (spatialBlend=0, unaffected by
+            // listener position) stayed audible throughout, which is what
+            // made this easy to miss.
+            yield return null;
+            var listener = Object.FindFirstObjectByType<AudioListener>();
+            Assert.IsNotNull(listener, "no AudioListener found in the Gameplay scene");
+            Assert.AreEqual(0f, listener.transform.position.z, 0.001f,
+                "AudioListener must sit on the room's own Z=0 plane, matching every echo source's position");
+        }
+
+        [UnityTest]
         public IEnumerator Room_SpawnsObjects_PerContractSection2()
         {
             // Gameplay now spawns objects by default (CONTRACT.md §2:

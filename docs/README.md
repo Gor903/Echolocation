@@ -11,6 +11,7 @@ documentary sits at the game root.
 | `design/` | the input documents, exactly as supplied — never edited |
 | `CONTRACT.md` | what those documents actually say, made buildable |
 | `DECISIONS.md` | the five irreversible choices, and the research behind them |
+| `ECHO-AUDIO.md` | how echo audio is triggered, mixed, and spatialized |
 | `publishing/` | the submission pack: store text, art, privacy site, build notes |
 | `publishing/README.md` | **start here for "can we ship yet"** |
 

@@ -26,7 +26,14 @@ namespace EchoLocation.Game
 
             var listenerGo = new GameObject("AudioListenerRig");
             listenerGo.transform.SetParent(transform, false);
-            listenerGo.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            // Cancel the camera's -10 Z offset: every echo source sits at
+            // Z=0 (the room's own plane), so without this every source is
+            // at least 10 units away in 3D regardless of its real in-room
+            // distance - at or past EchoAudio's maxDistance, Linear rolloff
+            // floors that to 0 volume. This is what actually keeps the
+            // listener on the room's plane, not just in XY.
+            listenerGo.transform.localPosition = new Vector3(0f, 0f, 10f);
+            listenerGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             listenerGo.AddComponent<AudioListener>();
         }
 
