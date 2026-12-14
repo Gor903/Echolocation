@@ -11,4 +11,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Gameplay.unity
     guid: e54c612d12c8a31a3aaa4a7de62dd8b4
+  - enabled: 1
+    path: Assets/Scenes/RevealGatingTest.unity
+    guid: 7b99a4115f58a0beda014e210cd9f700
   m_configObjects: {}

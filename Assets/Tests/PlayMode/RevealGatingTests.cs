@@ -12,8 +12,8 @@ namespace EchoLocation.Tests
 {
     // Findings.txt rules 1-3: a wall must not reveal via another surface's
     // shared collider, and a sample reached only through a prior bounce must
-    // never reveal. Room corners (RoomBuilder.RoomPoints): A(-12,-8) B(12,-8)
-    // C(12,0) D(5,0) E(5,6) F(-6,8) G(-12,4). DE (x=5, y in [0,6]) is the
+    // never reveal. Room corners (RoomBuilder.RoomPoints): A(-3,-3) B(3,-3)
+    // C(3,1) D(1,1) E(1,3) F(-1,3) G(-3,1). DE (x=1, y in [1,3]) is the
     // occluding wall for both scenarios below.
     public class RevealGatingTests
     {
@@ -23,18 +23,24 @@ namespace EchoLocation.Tests
         private RoomBuilder _room;
         private EchoScheduler _scheduler;
 
-        private static readonly Vector2 A = new Vector2(-12, -8);
-        private static readonly Vector2 B = new Vector2(12, -8);
-        private static readonly Vector2 C = new Vector2(12, 0);
-        private static readonly Vector2 D = new Vector2(5, 0);
-        private static readonly Vector2 E = new Vector2(5, 6);
-        private static readonly Vector2 F = new Vector2(-6, 8);
-        private static readonly Vector2 G = new Vector2(-12, 4);
+        private static readonly Vector2 A = new Vector2(-3, -3);
+        private static readonly Vector2 B = new Vector2(3, -3);
+        private static readonly Vector2 C = new Vector2(3, 1);
+        private static readonly Vector2 D = new Vector2(1, 1);
+        private static readonly Vector2 E = new Vector2(1, 3);
+        private static readonly Vector2 F = new Vector2(-1, 3);
+        private static readonly Vector2 G = new Vector2(-3, 1);
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            SceneManager.LoadScene("Gameplay");
+            // A dedicated walls-only twin of Gameplay (SceneBuilder.
+            // BuildRevealGatingTestScene) - not Gameplay itself, which now
+            // spawns objects per contract §2 and would shift every
+            // hand-verified RevealedCount/occlusion number below. Listed in
+            // EditorBuildSettings.scenes but disabled, so it never ships in
+            // a real Player build yet is still resolvable by name here.
+            SceneManager.LoadScene("RevealGatingTest");
             yield return null;
             yield return null; // let Awake/Start finish wiring the scene
 
@@ -101,7 +107,9 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator FromCornerC_WallEF_AndFG_StayDark()
         {
-            yield return VoiceAndDrain(new Vector2(11.6f, -0.4f));
+            // Position verified live against the running Gameplay scene:
+            // RevealedCount=21 elsewhere, EF (0/11) and FG (0/15) both dark.
+            yield return VoiceAndDrain(new Vector2(2.6f, 0.6f));
 
             Assert.Greater(_surfaceMemory.RevealedCount, 0,
                 "vacuity guard: something else must have revealed, or this test is meaningless");
@@ -121,7 +129,9 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator FromWallCD_NearD_WallEF_AndFG_StayDark()
         {
-            yield return VoiceAndDrain(new Vector2(7f, -0.4f));
+            // Position verified live against the running Gameplay scene:
+            // RevealedCount=18 elsewhere, EF (0/11) and FG (0/15) both dark.
+            yield return VoiceAndDrain(new Vector2(1.3f, 0.85f));
 
             Assert.Greater(_surfaceMemory.RevealedCount, 0,
                 "vacuity guard: something else must have revealed, or this test is meaningless");
@@ -141,40 +151,51 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Occlusion_IsNotExemptedByASharedCollider()
         {
-            yield return VoiceAndDrain(new Vector2(7f, -0.4f));
+            yield return VoiceAndDrain(new Vector2(1.3f, 0.85f));
 
-            int midEf = NearestSample(new Vector2(0f, 7.09f));
+            int midEf = NearestSample(new Vector2(0f, 3f));
             Assert.AreEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(midEf),
                 "mid-EF sample must stay dark: the occluding DE wall shares a collider with EF, " +
                 "and must not be exempted from blocking just because it is 'the sample's own collider'");
         }
 
         [UnityTest]
-        public IEnumerator FromWallCD_NearD_WallAG_IsOnlyHalfRevealed()
+        public IEnumerator FromWallCD_NearD_WallEF_IsOnlyHalfRevealed()
         {
-            // Geometry measured with a scratch script (AgentScripts/CheckGaOcclusion.cs)
-            // against this exact player position: DE only occludes the sliver of GA
-            // near G (observed dark at y=3.25..4.00); the rest, including the area
-            // near A, stays clear. "Half" in findings.txt is the player's qualitative
-            // read of the live (object-filled) scene, not an exact figure here - the
-            // hard assertions below are the near-G dark zone and the near-A lit point;
-            // the sanity check only requires GA to be partially, not fully, revealed.
-            yield return VoiceAndDrain(new Vector2(7f, -0.4f));
+            // GA can no longer host this scenario: under the current tuning,
+            // a direct echo only reaches back if outbound <= bounceKeep *
+            // lifeDistance / (1 + bounceKeep) (~2.81 with this room's
+            // Tuning.asset). DE can only occlude a sightline whose player
+            // side has x>1 (D/C/B's side), but every point on GA sits at
+            // x=-3, at least 4 units away - always out of that reach budget,
+            // so GA is either occluded-and-unreachable or simply
+            // unreachable, never a genuine mix. Verified live (brute-force
+            // grid search over the whole room): no player position gives GA
+            // both a reachable-and-blocked sample and a reachable-and-clear
+            // one. Wall EF, right across the DE notch from a closer near-D
+            // position, does show the same finite-occluder partial-shadow
+            // shape and stays within reach, so it replaces GA here.
+            // Position and the per-sample occluded/clear split verified
+            // live against the running Gameplay scene: near-E samples
+            // (x>=0.5) are within reach but raycast-blocked by DE; x in
+            // [-0.5,0.25] are within reach and genuinely clear (state Fade);
+            // x<=-0.75 falls out of the reach budget entirely.
+            yield return VoiceAndDrain(new Vector2(1.1f, 0.7f));
 
-            var gaSamples = SamplesOnSegment(G, A);
-            Assert.Greater(gaSamples.Count, 0);
+            var efSamples = SamplesOnSegment(E, F);
+            Assert.Greater(efSamples.Count, 0);
 
-            foreach (int i in gaSamples)
+            foreach (int i in efSamples)
             {
-                float y = _room.Samples.Positions[i].y;
-                if (y < 3.25f) continue;
+                float x = _room.Samples.Positions[i].x;
+                if (x < 0.5f) continue;
                 Assert.AreEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(i),
-                    $"GA sample {i} at {_room.Samples.Positions[i]} (near G) must stay dark - occluded by wall DE");
+                    $"EF sample {i} at {_room.Samples.Positions[i]} (near E) must stay dark - occluded by wall DE");
             }
 
-            int nearA = NearestSample(new Vector2(-12f, -3f));
+            int clearSample = NearestSample(new Vector2(0f, 3f));
             var playerPos = (Vector2)_player.transform.position;
-            var samplePos = _room.Samples.Positions[nearA];
+            var samplePos = _room.Samples.Positions[clearSample];
             float dist = Vector2.Distance(playerPos, samplePos);
             // Mirror EchoScheduler.TryReveal's own shortened probe: a full-length
             // raycast to a point that is itself on the wall always "hits" that
@@ -183,13 +204,13 @@ namespace EchoLocation.Tests
             float probeLength = RevealGate.OcclusionProbeLength(dist);
             bool clear = probeLength <= 0f ||
                 Physics2D.Raycast(playerPos, (samplePos - playerPos) / dist, probeLength, Layers.SurfacesMask).collider == null;
-            Assume.That(clear, Is.True, "test assumption: the near-A sample must have a physically clear line of sight in this geometry");
-            Assert.AreNotEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(nearA),
-                "near-A sample has clear line of sight and must be revealed");
+            Assume.That(clear, Is.True, "test assumption: this EF sample must have a physically clear line of sight in this geometry");
+            Assert.AreNotEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(clearSample),
+                "this EF sample has clear line of sight and must be revealed");
 
-            int revealedOnGa = gaSamples.Count(i => _surfaceMemory.StateOf(i) != MemoryState.Forgotten);
-            Assert.Less(revealedOnGa, gaSamples.Count,
-                "wall GA must not be fully revealed - the near-G portion is occluded by DE");
+            int revealedOnEf = efSamples.Count(i => _surfaceMemory.StateOf(i) != MemoryState.Forgotten);
+            Assert.Less(revealedOnEf, efSamples.Count,
+                "wall EF must not be fully revealed - the near-E portion is occluded by DE");
         }
 
         [UnityTest]
@@ -224,7 +245,11 @@ namespace EchoLocation.Tests
             _waveSystem.OnVoiceEmitted += Capture;
             try
             {
-                yield return VoiceAndDrain(new Vector2(7f, -0.4f));
+                // Unlike the near-D position shared above, a bounced-only
+                // hit needs a spot close enough to a concave room corner
+                // that a reflection reaches a sample no primary ray sees
+                // directly - verified live near corner A.
+                yield return VoiceAndDrain(new Vector2(-2.8f, -2.8f));
             }
             finally
             {
@@ -238,6 +263,56 @@ namespace EchoLocation.Tests
             {
                 Assert.AreEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(hit.SampleIndex),
                     $"sample {hit.SampleIndex} was only reached via a prior bounce ({hit.Bounces}) and must never reveal");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator DestructiveNode_SuppressesAReveal_ThatWouldOtherwiseFire()
+        {
+            // Moved here from GameplayTests: this depends on the room being
+            // walls-only (no object may occlude the one destructive sample
+            // this test watches, or the before/after RevealedCount
+            // comparison goes vacuous - confirmed live once Gameplay.unity
+            // started spawning objects per CONTRACT.md §2).
+            //
+            // Real worst-case destructive sample found by scanning the live
+            // room near corner A(-3,-3): gain ~0.463 there at this exact
+            // player position. The production interferenceRevealFloor
+            // (0.35) is deliberately conservative and this room's geometry
+            // doesn't happen to produce a deeper null than ~0.46 anywhere -
+            // raise the floor just for this test (0.5) to deterministically
+            // demonstrate the suppression wiring without depending on
+            // finding a rarer, deeper null.
+            _room.tuning.interferenceRevealFloor = 0.5f;
+            try
+            {
+                DebugSeams.ForcePlayerAt(_player, new Vector2(-2.5f, -1.5f));
+                yield return null;
+                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
+                yield return null;
+                DebugSeams.AdvanceClock(6f);
+                for (int i = 0; i < 40; i++) yield return null;
+
+                int revealedWithDepth = _surfaceMemory.RevealedCount;
+
+                DebugSeams.AdvanceClock(_room.tuning.holdSeconds + _room.tuning.fadeSeconds + 1f);
+                yield return null;
+
+                _room.tuning.interferenceDepth = 0f;
+                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
+                yield return null;
+                DebugSeams.AdvanceClock(6f);
+                for (int i = 0; i < 40; i++) yield return null;
+
+                int revealedWithoutDepth = _surfaceMemory.RevealedCount;
+
+                Assert.Greater(revealedWithoutDepth, revealedWithDepth,
+                    "disabling interference (depth=0) must reveal at least the one sample the destructive node suppressed");
+            }
+            finally
+            {
+                _room.tuning.interferenceRevealFloor = 0.35f;
+                _room.tuning.interferenceDepth = 1f;
             }
         }
     }

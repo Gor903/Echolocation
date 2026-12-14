@@ -48,15 +48,26 @@ namespace EchoLocation.Game
         // see Assets/Core/EchoAudioMath.cs).
         public float audioFadeGamma = 0.5f;
 
-        // WallRuler (always-on measurement overlay): a minor tick every
-        // world unit, a labelled major tick every 5th one - dense enough to
-        // read precisely, sparse enough for the labels not to overlap along
-        // this room's shortest wall (~4 units).
+        // WallRuler (always-on measurement overlay, debug scenes only - no
+        // longer built into the shipping Gameplay scene): a minor tick
+        // every world unit, a labelled major tick every 5th one - dense
+        // enough to read precisely, sparse enough for the labels not to
+        // overlap along this room's shortest wall (~4 units).
         public float rulerMinorIntervalWorld = 1f;
         public int rulerMajorEvery = 5;
         public float rulerMinorTickLengthPx = 6f;
         public float rulerMajorTickLengthPx = 14f;
         public float rulerDigitSizePx = 16f;
+
+        // SurfaceMemory's revealed-wall stripe: a wide band (not a hairline)
+        // spanning from the room-facing edge (crisp, full brightness) out
+        // across this width toward the exterior side, where it fades to 0
+        // along an exponential curve (Assets/Core/GradientFalloff.cs), not
+        // a straight ramp - a glow, not a tape-measure line.
+        public float revealStripeWidthPx = 30f;
+        public Color revealColor = new Color(0.25f, 0.85f, 0.95f, 1f);
+        public int revealGradientSteps = 8;
+        public float revealGradientDecay = 4.5f;
 
         public TuningData ToCore() => new TuningData
         {

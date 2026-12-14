@@ -95,6 +95,12 @@ namespace EchoLocation.Core
             return (best, bestPoint, bestDist);
         }
 
+        // The single nearest point on one specific edge (clamped to its real
+        // extent) - used to collapse "an echo came back from this wall" down
+        // to one perpendicular point per edge, instead of one per sample
+        // along it.
+        public Vec2 ClosestPointOnEdge(int edgeIndex, Vec2 p) => ClosestPointOnSegment(p, this[edgeIndex], this[edgeIndex + 1]);
+
         private static Vec2 ClosestPointOnSegment(Vec2 p, Vec2 a, Vec2 b)
         {
             var ab = b - a;

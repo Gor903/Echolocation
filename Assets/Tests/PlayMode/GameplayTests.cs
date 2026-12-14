@@ -81,15 +81,52 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator Room_SpawnObjectsOff_InThisScene_NoObjectsSpawned_ButWallsStillExist()
+        public IEnumerator Room_SpawnsObjects_PerContractSection2()
         {
-            // This Gameplay scene is the walls-only ruler/measurement build
-            // requested of SceneBuilder (room.spawnObjects = false) - objects
-            // stay contractually on by default (CONTRACT.md §2, enforced by
-            // the toggle tests below), just off for this specific scene.
+            // Gameplay now spawns objects by default (CONTRACT.md §2:
+            // 5-8 per run) - the walls-only build RevealGatingTests.cs needs
+            // is its own dedicated scene (RevealGatingTest.unity) instead of
+            // a toggle on this one.
             yield return null;
-            Assert.AreEqual(0, _room.SpawnedObjects.Count);
+            Debug.Log($"Room_SpawnsObjects_PerContractSection2: SpawnedObjects.Count={_room.SpawnedObjects.Count}");
+            Assert.GreaterOrEqual(_room.SpawnedObjects.Count, 1);
+            Assert.LessOrEqual(_room.SpawnedObjects.Count, _room.tuning.objectCountMax);
             Assert.Greater(_room.Samples.Count, 0);
+        }
+
+        [UnityTest]
+        public IEnumerator SpawnedObjects_HaveNoSpriteRenderer_OnlySurfaceMemoryDrawsThem()
+        {
+            // The single-style goal: nothing but SurfaceMemory's gradient
+            // strip may draw a wall or object. RoomBuilder used to also
+            // attach an always-invisible SpriteRenderer per object
+            // (RoomBuilder.AddSprite, removed) - lock in that it's gone.
+            yield return null;
+            Assert.Greater(_room.SpawnedObjects.Count, 0, "vacuity guard: nothing to check if no objects spawned");
+            foreach (var go in _room.SpawnedObjects)
+            {
+                Assert.IsNull(go.GetComponent<SpriteRenderer>(),
+                    $"{go.name} must have no SpriteRenderer - SurfaceMemory is the only wall/object visual");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator VoicePress_FromRoomCentre_RevealsAtLeastOneObjectSample()
+        {
+            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
+            yield return null;
+            DebugSeams.AdvanceClock(3f);
+            for (int i = 0; i < 5; i++) yield return null;
+
+            bool anyObjectRevealed = false;
+            for (int i = 0; i < _room.Samples.Count; i++)
+            {
+                var owner = _room.Samples.Owner[i];
+                if (owner == null || owner.gameObject.layer != Layers.Objects) continue;
+                if (_surfaceMemory.StateOf(i) != MemoryState.Forgotten) { anyObjectRevealed = true; break; }
+            }
+            Assert.IsTrue(anyObjectRevealed,
+                "expected at least one object sample revealed after a voice press from the room centre - objects must reveal through the same SurfaceMemory pipeline as walls");
         }
 
         [UnityTest]
@@ -198,6 +235,35 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
+        public IEnumerator VoicePress_SchedulesWallEcho_ForAtLeastOneObjectEdge()
+        {
+            // Objects must produce echo audio too, not just walls
+            // (EchoScheduler used to only walk room.RoomPolygon) - reflect
+            // into the private pending queue, same technique as
+            // Wave_VisualLifeDistance_CoversTheSlowestPendingReveal, since
+            // asserting on actual audio playback is unreliable without a
+            // device (see VoicePress_ProducesAtLeastOneAudioEvent above).
+            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
+            yield return null;
+
+            var pendingField = typeof(EchoScheduler).GetField("_pendingWallEcho",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var pending = (System.Collections.IList)pendingField.GetValue(_scheduler);
+            Assert.Greater(pending.Count, 0, "vacuity guard: a voice press from the room centre must schedule some wall/object echo");
+
+            var pendingType = pendingField.FieldType.GetGenericArguments()[0];
+            var materialIdField = pendingType.GetField("MaterialId", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+
+            bool anyObjectMaterial = false;
+            foreach (var item in pending)
+            {
+                if ((int)materialIdField.GetValue(item) != 0) { anyObjectMaterial = true; break; } // 0 = wall (BuildWalls' fixed materialId)
+            }
+            Assert.IsTrue(anyObjectMaterial,
+                "expected at least one scheduled echo-audio candidate from an object edge, not only walls");
+        }
+
+        [UnityTest]
         public IEnumerator RevealedPoint_IsForgotten_AfterHoldPlusFade()
         {
             DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
@@ -216,31 +282,6 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator CornerMarkers_BracketAppearsOnlyWhenBothAdjacentSamplesRevealed()
-        {
-            var cornerMarkers = Object.FindFirstObjectByType<CornerMarkers>();
-            Assert.IsNotNull(cornerMarkers, "SceneBuilder must wire a CornerMarkers component into Gameplay");
-            var meshFilter = cornerMarkers.GetComponent<MeshFilter>();
-
-            Assert.Greater(_room.Corners.Count, 0);
-            var corner = _room.Corners[0];
-
-            yield return null; // settle one frame with nothing revealed yet
-            Assert.AreEqual(0, meshFilter.sharedMesh.vertexCount,
-                "no corner bracket should draw before anything is revealed");
-
-            _surfaceMemory.Reveal(corner.IncomingSampleIndex);
-            yield return null;
-            Assert.AreEqual(0, meshFilter.sharedMesh.vertexCount,
-                "only one of the corner's two adjacent samples is revealed - bracket must not draw yet");
-
-            _surfaceMemory.Reveal(corner.OutgoingSampleIndex);
-            yield return null;
-            Assert.Greater(meshFilter.sharedMesh.vertexCount, 0,
-                "both adjacent samples are now revealed - bracket should draw");
-        }
-
-        [UnityTest]
         public IEnumerator ReflectedRay_EndsAtItsTruncatedBudget_NotAtFullLifeDistance()
         {
             // Inverted from PrimaryRay_ThatBouncesToTheDrawnCap_StillReachesFullLifeDistance:
@@ -251,12 +292,10 @@ namespace EchoLocation.Tests
             // strictly short of the wave's full life distance, at exactly
             // WaveMath.ReflectedEndDistance(hitDistance, life, bounceKeep).
             //
-            // Forced near a wall (not the default spawn): the live
-            // lifeDistance (waveSpeed*lifeSeconds = 5) is shorter than the
-            // default spawn's nearest wall (6 units away, a pre-existing
-            // room/tuning mismatch unrelated to this task - see the final
-            // report), so a ray cast from spawn never touches anything at all.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(7f, -0.4f));
+            // Forced near wall CD, close to corner D: verified live that
+            // every primary ray from here reflects at least once in this
+            // compact room, so a reflected ray is guaranteed to exist.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(1.3f, 0.85f));
             yield return null;
             DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
             yield return null;
@@ -293,7 +332,7 @@ namespace EchoLocation.Tests
             float originalKeep = _room.tuning.bounceKeep;
             try
             {
-                DebugSeams.ForcePlayerAt(_player, new Vector2(7f, -0.4f));
+                DebugSeams.ForcePlayerAt(_player, new Vector2(1.3f, 0.85f));
                 yield return null;
 
                 _room.tuning.bounceKeep = 0.6f;
@@ -440,8 +479,8 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Player_StopsAtWall_AndDoesNotTunnelThrough()
         {
-            // Drive the player hard toward the known bottom wall at y=-8.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-4, -7.5f));
+            // Drive the player hard toward the known bottom wall at y=-3.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-1, -2.5f));
             _fakeInput.MoveAxis = Vector2.down;
 
             for (int i = 0; i < 60; i++)
@@ -449,7 +488,7 @@ namespace EchoLocation.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.Greater(_player.transform.position.y, -8f,
+            Assert.Greater(_player.transform.position.y, -3f,
                 "the player must not tunnel past the room's bottom wall");
         }
 
@@ -522,12 +561,12 @@ namespace EchoLocation.Tests
         public IEnumerator ConcaveCorner_ProducesBothConstructiveAndDestructiveSamples()
         {
             // Real notch coordinates found by scanning the live room:
-            // standing near room corner A(-12,-8) (an ordinary, acoustically
+            // standing near room corner A(-3,-3) (an ordinary, acoustically
             // concave 90-degree room corner per Interference.IsConcaveVertex
             // - see docs/ECHO-WAVE-LIFECYCLE.md phase 1 "the reverse case")
             // produces both gain > 1 (constructive) and gain < 1
             // (destructive) samples on the two walls meeting there.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-10f, -6f));
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-2.5f, -1.5f));
             yield return null;
 
             WaveSystem.SampleHit[] captured = null;
@@ -551,47 +590,39 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator DestructiveNode_SuppressesAReveal_ThatWouldOtherwiseFire()
+        public IEnumerator VoicePress_WallEchoAudio_CarriesNonTrivialInterferenceGain()
         {
-            // Real worst-case destructive sample found by scanning the live
-            // room near corner A(-12,-8): gain ~0.475 there at this exact
-            // player position. The production interferenceRevealFloor
-            // (0.35) is deliberately conservative and this room's geometry
-            // doesn't happen to produce a deeper null than ~0.47 anywhere -
-            // raise the floor just for this test (0.5) to deterministically
-            // demonstrate the suppression wiring without depending on
-            // finding a rarer, deeper null.
-            _room.tuning.interferenceRevealFloor = 0.5f;
-            try
+            // Audio must stay coupled to interference the same way the
+            // visual reveal is (SurfaceMemory.cs's own comment: interference
+            // strength is "what makes the constructive/destructive fringes
+            // visible, not just audible") - the per-edge wall/object
+            // echo-audio candidate derives its gain from the nearest actual
+            // sample this wave touched (same scenario/position as
+            // ConcaveCorner_ProducesBothConstructiveAndDestructiveSamples,
+            // which already proves this position produces samples with
+            // gain far from 1.0 on both sides), not a hardcoded 1f.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-2.5f, -1.5f));
+            yield return null;
+            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
+            yield return null;
+
+            var pendingField = typeof(EchoScheduler).GetField("_pendingWallEcho",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var pending = (System.Collections.IList)pendingField.GetValue(_scheduler);
+            Assert.Greater(pending.Count, 0, "vacuity guard: expected some wall/object echo-audio candidates near the concave corner");
+
+            var pendingType = pendingField.FieldType.GetGenericArguments()[0];
+            var gainField = pendingType.GetField("InterferenceGain", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            Assert.IsNotNull(gainField, "PendingWallEcho must carry an InterferenceGain field");
+
+            bool anyNonTrivialGain = false;
+            foreach (var item in pending)
             {
-                DebugSeams.ForcePlayerAt(_player, new Vector2(-11.75f, -7f));
-                yield return null;
-                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-                yield return null;
-                DebugSeams.AdvanceClock(6f);
-                for (int i = 0; i < 40; i++) yield return null;
-
-                int revealedWithDepth = _surfaceMemory.RevealedCount;
-
-                DebugSeams.AdvanceClock(_room.tuning.holdSeconds + _room.tuning.fadeSeconds + 1f);
-                yield return null;
-
-                _room.tuning.interferenceDepth = 0f;
-                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-                yield return null;
-                DebugSeams.AdvanceClock(6f);
-                for (int i = 0; i < 40; i++) yield return null;
-
-                int revealedWithoutDepth = _surfaceMemory.RevealedCount;
-
-                Assert.Greater(revealedWithoutDepth, revealedWithDepth,
-                    "disabling interference (depth=0) must reveal at least the one sample the destructive node suppressed");
+                float gain = (float)gainField.GetValue(item);
+                if (gain < 0.99f || gain > 1.01f) { anyNonTrivialGain = true; break; }
             }
-            finally
-            {
-                _room.tuning.interferenceRevealFloor = 0.35f;
-                _room.tuning.interferenceDepth = 1f;
-            }
+            Assert.IsTrue(anyNonTrivialGain,
+                "expected at least one wall/object echo-audio candidate near the concave corner to carry a non-trivial (not ~1.0) interference gain");
         }
     }
 }
