@@ -31,8 +31,7 @@ namespace EchoLocation.Game
         };
 
         private AudioSource[] _pool;
-        private AudioLowPassFilter[] _lowPass;
-        private AudioClip _clickClip;
+        private AudioClip[] _clipVariants;
         private AudioSource _ownVoiceSource;
 
         public int EventsPlayed { get; private set; }
@@ -52,11 +51,15 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
-            _clickClip = GenerateClickClip();
+            int variantCount = Mathf.Clamp(tuning.clipVariantCount, 1, EchoAudioMath.BakedCutoffsHz.Length);
+            _clipVariants = new AudioClip[variantCount];
+            for (int v = 0; v < variantCount; v++)
+            {
+                _clipVariants[v] = GenerateClickClip(EchoAudioMath.BakedCutoffsHz[v]);
+            }
 
             int cap = Mathf.Max(1, tuning.audioVoiceCap);
             _pool = new AudioSource[cap];
-            _lowPass = new AudioLowPassFilter[cap];
             for (int i = 0; i < cap; i++)
             {
                 var go = new GameObject($"EchoVoice_{i}");
@@ -69,9 +72,8 @@ namespace EchoLocation.Game
                 src.minDistance = 1f;
                 src.maxDistance = Mathf.Max(10f, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds));
                 src.rolloffMode = AudioRolloffMode.Linear;
-                src.clip = _clickClip;
+                src.clip = _clipVariants[0];
                 _pool[i] = src;
-                _lowPass[i] = go.AddComponent<AudioLowPassFilter>();
             }
 
             var ownGo = new GameObject("OwnVoice");
@@ -79,7 +81,7 @@ namespace EchoLocation.Game
             _ownVoiceSource = ownGo.AddComponent<AudioSource>();
             _ownVoiceSource.playOnAwake = false;
             _ownVoiceSource.spatialBlend = 0f;
-            _ownVoiceSource.clip = _clickClip;
+            _ownVoiceSource.clip = _clipVariants[0];
         }
 
         public void PlayOwnVoice()
@@ -101,8 +103,8 @@ namespace EchoLocation.Game
             // "Заметки": audio used to fade on a different curve than the
             // ring), with a perceptual gamma on top so distant echoes don't
             // go silent too fast - see Assets/Core/EchoAudioMath.cs.
-            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces, distance, life, reflectivity,
-                tuning.distanceFadeStart, tuning.audioFadeGamma, interferenceGain);
+            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces, distance, life, reflectivity * interferenceGain,
+                tuning.distanceFadeStart, tuning.audioFadeGamma);
             if (volume < 0.01f) return;
 
             int slot = FindVoiceSlot(volume);
@@ -112,7 +114,8 @@ namespace EchoLocation.Game
             src.transform.position = position;
             src.pitch = MaterialPitch[Mathf.Clamp(materialId, 0, MaterialPitch.Length - 1)];
             src.volume = Mathf.Clamp01(volume);
-            _lowPass[slot].cutoffFrequency = EchoAudioMath.CutoffHz(distance, life, bounces);
+            float cutoffHz = EchoAudioMath.CutoffHz(distance, life, bounces);
+            src.clip = _clipVariants[EchoAudioMath.ClipVariant(cutoffHz, _clipVariants.Length)];
             src.Play();
             EventsPlayed++;
         }
@@ -133,12 +136,18 @@ namespace EchoLocation.Game
             return quietestVol < incomingVolume ? quietestIdx : -1;
         }
 
-        private static AudioClip GenerateClickClip()
+        // Stage 4: bakes the low-pass filtering that used to be a live
+        // per-voice AudioLowPassFilter straight into the clip itself, once
+        // per baked cutoff in BakedCutoffsHz, instead of once per echo - a
+        // one-pole filter (y[n] = y[n-1] + a*(x[n]-y[n-1])) is enough to
+        // reproduce the same "distant/bounced echoes sound duller" cue
+        // AudioLowPassFilter gave for free, without a live DSP node per voice.
+        private static AudioClip GenerateClickClip(float cutoffHz)
         {
             const int sampleRate = 44100;
             const float durationSeconds = 0.08f;
             int samples = Mathf.CeilToInt(sampleRate * durationSeconds);
-            var clip = AudioClip.Create("EchoClick", samples, 1, sampleRate, false);
+            var clip = AudioClip.Create($"EchoClick_{cutoffHz:F0}Hz", samples, 1, sampleRate, false);
 
             var data = new float[samples];
             var rng = new System.Random(1);
@@ -149,6 +158,15 @@ namespace EchoLocation.Game
                 float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
                 data[i] = noise * envelope;
             }
+
+            float alpha = 1f - Mathf.Exp(-2f * Mathf.PI * cutoffHz / sampleRate);
+            float filtered = 0f;
+            for (int i = 0; i < samples; i++)
+            {
+                filtered += alpha * (data[i] - filtered);
+                data[i] = filtered;
+            }
+
             clip.SetData(data, 0);
             return clip;
         }

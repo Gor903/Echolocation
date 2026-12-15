@@ -34,6 +34,38 @@ namespace EchoLocation.Game
         public int LastPressSlot { get; private set; } = -1;
         public int RevealedSegmentCount { get; private set; }
 
+        // Stage 4: one entry per chunk the last Press() wrote into the live
+        // ring mesh - EchoScheduler's gated path reads this back to know
+        // exactly which mesh vertices a given reveal owns, so it can later
+        // call SuppressChunk on precisely that range if the player can no
+        // longer see it by the time the echo would return.
+        public readonly struct ChunkAddress
+        {
+            public readonly int SegmentId;
+            public readonly float T0, T1;
+            public readonly float RevealTime;
+            public readonly float Distance;
+            public readonly int Slot;
+            public readonly int VertexStart;
+            public readonly int VertexCount;
+
+            public ChunkAddress(int segmentId, float t0, float t1, float revealTime, float distance,
+                int slot, int vertexStart, int vertexCount)
+            {
+                SegmentId = segmentId;
+                T0 = t0;
+                T1 = t1;
+                RevealTime = revealTime;
+                Distance = distance;
+                Slot = slot;
+                VertexStart = vertexStart;
+                VertexCount = vertexCount;
+            }
+        }
+
+        private readonly List<ChunkAddress> _lastPressChunks = new List<ChunkAddress>();
+        public IReadOnlyList<ChunkAddress> LastPressChunks => _lastPressChunks;
+
         // Shader global IDs (Shader.SetGlobalFloat) - not material
         // properties, so every slot (live ring + trail) reads the same
         // frame's values; pushed once per frame in Update(), never touching
@@ -135,12 +167,12 @@ namespace EchoLocation.Game
             _uv0.Clear();
             _uv1.Clear();
             _tris.Clear();
+            _lastPressChunks.Clear();
 
             foreach (var interval in _scratchIntervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
-                EmitChunkedStrip(segment, interval.T0, interval.T1, origin, pressTime);
-                RecordLedgerChunks(segment, interval.T0, interval.T1, origin, pressTime);
+                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot);
             }
 
             WriteMesh(_slots[slot].Mesh);
@@ -174,7 +206,10 @@ namespace EchoLocation.Game
         // Live (just-pressed) strip: every chunk shares the one real press
         // origin and press time - the shader reconstructs this stretch's
         // reveal time itself (tPress + 2*distance/waveSpeed), per segment.
-        private void EmitChunkedStrip(Segment segment, float t0, float t1, Vector2 source, float pressTime)
+        // Also records the ledger entry and the ChunkAddress (Stage 4) for
+        // this same chunk in one pass, since both already walk the exact
+        // same chunk boundaries.
+        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot)
         {
             int chunks = ChunkCount(segment, t0, t1);
             var color = ColorFor(segment.MaterialId);
@@ -185,8 +220,37 @@ namespace EchoLocation.Game
                 float ce = t0 + (t1 - t0) * (i + 1) / chunks;
                 var startPos = segment.PointAt(cs).ToUnity();
                 var endPos = segment.PointAt(ce).ToUnity();
+
+                int vertexStart = _verts.Count;
                 AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, source, pressTime, segment.Reflectivity);
+
+                var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
+                float dist = Vector2.Distance(source, mid);
+                float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
+                _ledger.Record(segment.Id, cs, ce, revealTime);
+                _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, dist, slot, vertexStart, 4));
             }
+        }
+
+        // Stage 4: writes COLOR.a = 0 across one chunk's own vertex range -
+        // EchoScheduler's gated path calls this when the player can no
+        // longer see a reveal by the time its echo would have returned.
+        // Only the live ring slot's mesh is touched; the ledger (and so the
+        // persistent trail) is untouched by design - SuppressChunk is purely
+        // a "this specific press's glow never actually fires" undo, not a
+        // retroactive edit of what the room remembers.
+        public void SuppressChunk(int slot, int vertexStart, int vertexCount)
+        {
+            var mesh = _slots[slot].Mesh;
+            var colors = new List<Color>();
+            mesh.GetColors(colors);
+            int end = Mathf.Min(vertexStart + vertexCount, colors.Count);
+            for (int i = vertexStart; i < end; i++)
+            {
+                var c = colors[i];
+                colors[i] = new Color(c.r, c.g, c.b, 0f);
+            }
+            mesh.SetColors(colors);
         }
 
         // Trail strip: rebuilt from the ledger, which accumulates reveals
@@ -235,20 +299,6 @@ namespace EchoLocation.Game
 
             _tris.Add(baseIndex + 0); _tris.Add(baseIndex + 1); _tris.Add(baseIndex + 2);
             _tris.Add(baseIndex + 1); _tris.Add(baseIndex + 3); _tris.Add(baseIndex + 2);
-        }
-
-        private void RecordLedgerChunks(Segment segment, float t0, float t1, Vector2 origin, float pressTime)
-        {
-            int chunks = ChunkCount(segment, t0, t1);
-            for (int i = 0; i < chunks; i++)
-            {
-                float cs = t0 + (t1 - t0) * i / chunks;
-                float ce = t0 + (t1 - t0) * (i + 1) / chunks;
-                var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
-                float dist = Vector2.Distance(origin, mid);
-                float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
-                _ledger.Record(segment.Id, cs, ce, revealTime);
-            }
         }
 
         private void RebuildTrailMesh()

@@ -292,6 +292,29 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
+        public IEnumerator EchoAudio_Pool_HasNoAudioLowPassFilter_AndSixteenVoices()
+        {
+            // Stage 4: a per-voice AudioLowPassFilter is replaced by
+            // tuning.clipVariantCount pre-filtered clip variants selected at
+            // trigger time (EchoAudioMath.ClipVariant) - cheaper than a live
+            // DSP filter per echo, and the voice pool itself shrinks from 24
+            // to 16 (the one audible change of this stage).
+            yield return null;
+            var echoAudio = Object.FindFirstObjectByType<EchoAudio>();
+            Assert.IsNotNull(echoAudio);
+            Assert.AreEqual(16, _room.tuning.audioVoiceCap);
+
+            var voices = echoAudio.GetComponentsInChildren<AudioSource>(true);
+            // +1 for the OwnVoice source, which never carried a low-pass filter either.
+            Assert.AreEqual(17, voices.Length, "expected 16 pooled echo voices plus the own-voice source");
+            foreach (var src in voices)
+            {
+                Assert.IsNull(src.GetComponent<AudioLowPassFilter>(),
+                    $"{src.name} must have no AudioLowPassFilter - Stage 4 replaced it with baked clip variants");
+            }
+        }
+
+        [UnityTest]
         public IEnumerator VoicePress_SchedulesWallEcho_ForAtLeastOneObjectEdge()
         {
             // Objects must produce echo audio too, not just walls

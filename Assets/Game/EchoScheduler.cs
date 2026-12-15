@@ -15,6 +15,12 @@ namespace EchoLocation.Game
         public RoomBuilder room;
         public WaveSystem waveSystem;
         public SurfaceMemory surfaceMemory;
+        // Stage 4 (useVisibilityGating, D1): side-by-side with surfaceMemory
+        // above - only the gated path (OnVoiceEmittedGated/UpdateGated)
+        // reads this, and it drives SurfaceMemoryGpu.Press() itself rather
+        // than relying on GameBootstrap's own subscription, so it can read
+        // back exactly which mesh vertices each reveal chunk owns.
+        public SurfaceMemoryGpu surfaceMemoryGpu;
         public EchoAudio echoAudio;
         public Transform player;
 
@@ -50,6 +56,42 @@ namespace EchoLocation.Game
         public int BackfaceCulledCount { get; private set; }
         public int LineCastsIssuedThisFrame { get; private set; }
 
+        // Stage 4 (useVisibilityGating): replaces _pending/_pendingWallEcho
+        // when the flag is on. A chunk's own mesh address lets Update()
+        // suppress precisely the vertices it owns (SurfaceMemoryGpu.
+        // SuppressChunk) without touching anything else that press wrote.
+        private struct RevealChunk
+        {
+            public float RevealAt;
+            public int SegmentId;
+            public float T0, T1;
+            public int MeshSlot, VertexStart, VertexCount;
+            public bool Settled;
+        }
+
+        private struct AudioEvent
+        {
+            public float RevealAt;
+            public Vector2 Point;
+            public float Distance;
+            public int MaterialId;
+            public float Reflectivity;
+        }
+
+        private readonly List<RevealChunk> _revealChunks = new List<RevealChunk>();
+        private readonly List<AudioEvent> _audioEvents = new List<AudioEvent>();
+        private readonly List<VisibleInterval> _scratchIntervals = new List<VisibleInterval>();
+        private readonly List<VisibleInterval> _scratchPlayerIntervals = new List<VisibleInterval>();
+
+        // The player's own visibility polygon, recomputed only once the
+        // player has moved more than tuning.playerMoveEpsilon since the last
+        // computation - this is the RevealAt-time gate (no Physics2D.Raycast,
+        // no RevealGate.FacesPlayer), independent of the press-time origin a
+        // reveal/audio candidate was scheduled from.
+        private VisibilityPolygon _playerPoly;
+        private Vector2 _playerPolyOrigin;
+        private bool _playerPolyValid;
+
         public void Awake()
         {
             waveSystem.OnVoiceEmitted += OnVoiceEmitted;
@@ -62,6 +104,12 @@ namespace EchoLocation.Game
 
         private void OnVoiceEmitted(Vector2 origin, WaveSystem.SampleHit[] hits)
         {
+            if (tuning.useVisibilityGating)
+            {
+                OnVoiceEmittedGated(origin);
+                return;
+            }
+
             float pressTime = ClockDriver.EchoClock.Now;
             float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
             foreach (var hit in hits)
@@ -203,9 +251,82 @@ namespace EchoLocation.Game
             return gain;
         }
 
+        // Stage 4's gated counterpart of OnVoiceEmitted above: ignores the
+        // ray-fan hits entirely (a bounced path can never enter either list
+        // here, by construction - findings.txt rule 3 made structural rather
+        // than filtered) and works purely off Visibility.Compute. Drives
+        // SurfaceMemoryGpu.Press() itself (rather than GameBootstrap's own
+        // subscription - see GameBootstrap.Start()) so it can read back
+        // exactly which mesh vertices each chunk owns.
+        private void OnVoiceEmittedGated(Vector2 origin)
+        {
+            float pressTime = ClockDriver.EchoClock.Now;
+            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+
+            if (surfaceMemoryGpu != null)
+            {
+                surfaceMemoryGpu.Press(origin, pressTime);
+                foreach (var chunk in surfaceMemoryGpu.LastPressChunks)
+                {
+                    if (!RevealGate.EchoReachesPlayer(chunk.Distance, chunk.Distance, lifeDistance, tuning.bounceKeep)) continue;
+                    _revealChunks.Add(new RevealChunk
+                    {
+                        RevealAt = chunk.RevealTime,
+                        SegmentId = chunk.SegmentId,
+                        T0 = chunk.T0,
+                        T1 = chunk.T1,
+                        MeshSlot = chunk.Slot,
+                        VertexStart = chunk.VertexStart,
+                        VertexCount = chunk.VertexCount,
+                        Settled = false,
+                    });
+                }
+            }
+
+            // Audio: one candidate per visible interval, at its own closest
+            // point to the origin (clamped to [T0,T1], not the whole edge -
+            // a pillar partly occluding a wall must not pick a point that
+            // sits in the occluded part of it).
+            Visibility.Compute(origin.ToCore(), room.Segments, lifeDistance, _scratchIntervals);
+            foreach (var interval in _scratchIntervals)
+            {
+                var segment = room.Segments.All[interval.SegmentId];
+                var point = ClosestPointOnInterval(segment, interval.T0, interval.T1, origin);
+                float distance = Vector2.Distance(origin, point);
+                if (!RevealGate.EchoReachesPlayer(distance, distance, lifeDistance, tuning.bounceKeep)) continue;
+
+                float returnTime = EchoTiming.ReturnTime(distance, distance, tuning.waveSpeed);
+                _audioEvents.Add(new AudioEvent
+                {
+                    RevealAt = pressTime + returnTime,
+                    Point = point,
+                    Distance = distance,
+                    MaterialId = segment.MaterialId,
+                    Reflectivity = segment.Reflectivity,
+                });
+            }
+        }
+
+        private static Vector2 ClosestPointOnInterval(Segment segment, float t0, float t1, Vector2 origin)
+        {
+            var a = segment.PointAt(t0).ToUnity();
+            var b = segment.PointAt(t1).ToUnity();
+            var ab = b - a;
+            float len2 = ab.sqrMagnitude;
+            float t = len2 < 1e-9f ? 0f : Vector2.Dot(origin - a, ab) / len2;
+            return a + ab * Mathf.Clamp01(t);
+        }
+
         public void Update()
         {
             LineCastsIssuedThisFrame = 0;
+
+            if (tuning.useVisibilityGating)
+            {
+                UpdateGated();
+                return;
+            }
+
             float now = ClockDriver.EchoClock.Now;
 
             for (int i = _pending.Count - 1; i >= 0; i--)
@@ -225,6 +346,53 @@ namespace EchoLocation.Game
                 TryPlayWallEcho(entry);
                 if (LineCastsIssuedThisFrame >= tuning.maxLineCastsPerFrame) break;
             }
+        }
+
+        // No Physics2D.Raycast and no RevealGate.FacesPlayer anywhere in
+        // this path (Scheduler_IssuesNoPhysics2DRaycast_DuringAFullVoiceCycle):
+        // the player's own visibility polygon, recomputed only when they've
+        // actually moved, is the entire RevealAt-time gate.
+        private void UpdateGated()
+        {
+            float now = ClockDriver.EchoClock.Now;
+            RefreshPlayerPolyIfNeeded();
+
+            for (int i = _revealChunks.Count - 1; i >= 0; i--)
+            {
+                if (_revealChunks[i].RevealAt > now) continue;
+                var entry = _revealChunks[i];
+                entry.Settled = true;
+                _revealChunks.RemoveAt(i);
+
+                var segment = room.Segments.All[entry.SegmentId];
+                var midpoint = segment.PointAt((entry.T0 + entry.T1) * 0.5f).ToUnity();
+                if (surfaceMemoryGpu != null && !Visibility.IsVisible(_playerPoly, midpoint.ToCore()))
+                {
+                    surfaceMemoryGpu.SuppressChunk(entry.MeshSlot, entry.VertexStart, entry.VertexCount);
+                }
+            }
+
+            for (int i = _audioEvents.Count - 1; i >= 0; i--)
+            {
+                if (_audioEvents[i].RevealAt > now) continue;
+                var entry = _audioEvents[i];
+                _audioEvents.RemoveAt(i);
+
+                if (!Visibility.IsVisible(_playerPoly, entry.Point.ToCore())) continue;
+                if (!RevealGate.PassesReflectivity(entry.Reflectivity)) continue;
+                echoAudio.TriggerEcho(entry.Point, bounces: 0, entry.Distance, entry.MaterialId, entry.Reflectivity);
+            }
+        }
+
+        private void RefreshPlayerPolyIfNeeded()
+        {
+            var playerPos = (Vector2)player.position;
+            if (_playerPolyValid && Vector2.Distance(playerPos, _playerPolyOrigin) <= tuning.playerMoveEpsilon) return;
+
+            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+            _playerPoly = Visibility.Compute(playerPos.ToCore(), room.Segments, lifeDistance, _scratchPlayerIntervals);
+            _playerPolyOrigin = playerPos;
+            _playerPolyValid = true;
         }
 
         private void TryReveal(Pending entry)

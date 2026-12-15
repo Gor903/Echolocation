@@ -287,6 +287,7 @@ namespace EchoLocation.EditorTools
             scheduler.room = room;
             scheduler.waveSystem = waveSystem;
             scheduler.surfaceMemory = surfaceMemory;
+            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
             scheduler.echoAudio = echoAudio;
             scheduler.player = player.transform;
 
@@ -420,6 +421,7 @@ namespace EchoLocation.EditorTools
             scheduler.room = room;
             scheduler.waveSystem = waveSystem;
             scheduler.surfaceMemory = surfaceMemory;
+            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
             scheduler.echoAudio = echoAudio;
             scheduler.player = player.transform;
 
@@ -560,6 +562,7 @@ namespace EchoLocation.EditorTools
             scheduler.room = room;
             scheduler.waveSystem = waveSystem;
             scheduler.surfaceMemory = surfaceMemory;
+            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
             scheduler.echoAudio = echoAudio;
             scheduler.player = player.transform;
 

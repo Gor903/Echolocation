@@ -64,7 +64,11 @@ namespace EchoLocation.Game
             // wired here alone would never reach it and the wall would stay
             // dark everywhere except under a real finger. EchoScheduler
             // subscribes to the same event for the same reason.
-            if (useGpu)
+            // Stage 4 (useVisibilityGating): EchoScheduler's own gated path
+            // drives surfaceMemoryGpu.Press() itself, so it can read back
+            // exactly which mesh vertices each reveal chunk owns - wiring it
+            // here too would press twice per voice.
+            if (useGpu && !tuning.useVisibilityGating)
             {
                 waveSystem.OnVoiceEmitted += (origin, _) =>
                     surfaceMemoryGpu.Press(origin, ClockDriver.EchoClock.Now);

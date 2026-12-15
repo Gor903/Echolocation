@@ -55,18 +55,20 @@ namespace EchoLocation.Tests
         }
 
         [Test]
-        public void Volume_ScalesWithInterferenceGain()
+        public void ClipVariant_PicksTheNearestBakedCutoff()
         {
-            float noGain = EchoAudioMath.Volume(baseVolume: 0.5f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 1f);
-            float doubleGain = EchoAudioMath.Volume(baseVolume: 0.5f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 2f);
-            Assert.AreEqual(noGain * 2f, doubleGain, 1e-4f);
+            // Baked cutoffs: 18000, 8000, 3000, 900 Hz (indices 0..3) -
+            // 8200 Hz sits closest to the 8000 Hz variant (index 1).
+            Assert.AreEqual(1, EchoAudioMath.ClipVariant(cutoffHz: 8200f, variantCount: 4));
         }
 
         [Test]
-        public void Volume_IsClampedToOne_WhenConstructiveGainWouldOvershoot()
+        public void ClipVariant_IsClampedToTheVariantRange()
         {
-            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 0f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 1.8f);
-            Assert.AreEqual(1f, volume, 1e-5f);
+            // With only the top two variants (18000, 8000) in play, a
+            // cutoff that would otherwise pick the lowest baked variant
+            // (900 Hz) must clamp to the nearest one actually considered.
+            Assert.AreEqual(1, EchoAudioMath.ClipVariant(cutoffHz: 900f, variantCount: 2));
         }
 
         [Test]

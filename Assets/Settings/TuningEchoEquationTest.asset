@@ -37,7 +37,7 @@ MonoBehaviour:
   bisectSteps: 6
   maxExtraRays: 2000
   maxConcurrentWaves: 1
-  audioVoiceCap: 24
+  audioVoiceCap: 16
   maxLineCastsPerFrame: 64
   distanceFadeStart: 0
   interferenceWavelength: 1

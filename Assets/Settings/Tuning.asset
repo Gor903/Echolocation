@@ -37,7 +37,7 @@ MonoBehaviour:
   bisectSteps: 6
   maxExtraRays: 3000
   maxConcurrentWaves: 1
-  audioVoiceCap: 24
+  audioVoiceCap: 16
   maxLineCastsPerFrame: 64
   distanceFadeStart: 0
   interferenceWavelength: 1
@@ -62,3 +62,6 @@ MonoBehaviour:
   pillarSegmentCount: 16
   useGpuWaveRenderer: 0
   mirrorStrengthScale: 0.5
+  useVisibilityGating: 0
+  playerMoveEpsilon: 0.1
+  clipVariantCount: 4
