@@ -78,6 +78,26 @@ namespace EchoLocation.Tests
             Assert.IsTrue(UnityEditor.AssetDatabase.Contains(waveRenderer.material),
                 "material must be a saved asset, not a Material constructed at runtime");
 #endif
+
+            // Stage 2 (D8): SurfaceMemoryGpu's two materials (same shader,
+            // live ring vs trail) must be just as asset-backed, and the
+            // shader itself must actually be supported on this platform -
+            // the belt-and-braces half of the shader-stripping risk the
+            // committed .mat assets alone cannot verify.
+            var surfaceMemoryGpu = Object.FindFirstObjectByType<SurfaceMemoryGpu>();
+            Assert.IsNotNull(surfaceMemoryGpu, "SurfaceMemoryGpu must be wired into the Gameplay scene (D1)");
+            Assert.IsNotNull(surfaceMemoryGpu.revealMaterial, "SurfaceMemoryGpu.revealMaterial was not assigned by SceneBuilder");
+            Assert.IsNotNull(surfaceMemoryGpu.trailMaterial, "SurfaceMemoryGpu.trailMaterial was not assigned by SceneBuilder");
+            Assert.IsNotNull(surfaceMemoryGpu.revealMaterial.shader);
+            Assert.IsNotNull(surfaceMemoryGpu.trailMaterial.shader);
+            Assert.IsTrue(surfaceMemoryGpu.revealMaterial.shader.isSupported, "SurfaceReveal must be supported on this platform");
+            Assert.IsTrue(surfaceMemoryGpu.trailMaterial.shader.isSupported, "SurfaceReveal must be supported on this platform");
+#if UNITY_EDITOR
+            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(surfaceMemoryGpu.revealMaterial),
+                "revealMaterial must be a saved asset, not Shader.Find at runtime");
+            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(surfaceMemoryGpu.trailMaterial),
+                "trailMaterial must be a saved asset, not Shader.Find at runtime");
+#endif
         }
 
         [UnityTest]

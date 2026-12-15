@@ -1,0 +1,327 @@
+using System.Collections.Generic;
+using UnityEngine;
+using EchoLocation.Core;
+
+namespace EchoLocation.Game
+{
+    // Stage 2's GPU-driven twin of SurfaceMemory (D1: side-by-side, picked
+    // between via tuning.useGpuSurfaceMemory). Where SurfaceMemory holds one
+    // MemoryTimer per sample point and rebuilds its whole strip every
+    // LateUpdate, this component holds no per-point state at all: each
+    // voice press computes the visibility polygon directly (Core.Visibility,
+    // Stage 1), chunks every visible interval into a mesh the SurfaceReveal
+    // shader lights and fades on its own (CPU time never touches
+    // MemoryTimer/MemoryCurve again after the press), and the CPU keeps only
+    // a RevealLedger - the union of everything ever revealed - as the test
+    // surface (StateAt/BrightnessAt) and the source for the persistent trail
+    // mesh. No LateUpdate: a mesh is only ever rebuilt by Press() itself.
+    public class SurfaceMemoryGpu : MonoBehaviour
+    {
+        private const int RingSlotCount = 4;
+        private const int TrailSlot = RingSlotCount;
+
+        public TuningAsset tuning;
+        public RoomBuilder room;
+
+        // Assigned by SceneBuilder (D8: a real asset, not Shader.Find at
+        // runtime) - slots 0..3 use revealMaterial, slot 4 (the trail) uses
+        // trailMaterial. Both share the same shader, distinguished only by
+        // the _TrailMode material property.
+        public Material revealMaterial;
+        public Material trailMaterial;
+
+        public int MeshRebuildCount { get; private set; }
+        public int LastPressSlot { get; private set; } = -1;
+        public int RevealedSegmentCount { get; private set; }
+
+        // Shader global IDs (Shader.SetGlobalFloat) - not material
+        // properties, so every slot (live ring + trail) reads the same
+        // frame's values; pushed once per frame in Update(), never touching
+        // a mesh (MeshRebuildCount only counts Press()'s own writes).
+        private static readonly int EchoTimeId = Shader.PropertyToID("_EchoTime");
+        private static readonly int WaveSpeedId = Shader.PropertyToID("_WaveSpeed");
+        private static readonly int LifeDistanceId = Shader.PropertyToID("_LifeDistance");
+        private static readonly int BounceKeepId = Shader.PropertyToID("_BounceKeep");
+        private static readonly int HoldSecondsId = Shader.PropertyToID("_HoldSeconds");
+        private static readonly int FadeSecondsId = Shader.PropertyToID("_FadeSeconds");
+        private static readonly int StripeWidthPxId = Shader.PropertyToID("_StripeWidthPx");
+        private static readonly int WorldPerPixelId = Shader.PropertyToID("_WorldPerPixel");
+        private static readonly int GradientDecayId = Shader.PropertyToID("_GradientDecay");
+        private static readonly int TrailFloorId = Shader.PropertyToID("_TrailFloor");
+
+        private RevealLedger _ledger;
+        private Slot[] _slots;
+
+        private readonly List<VisibleInterval> _scratchIntervals = new List<VisibleInterval>();
+        private readonly List<Vector3> _verts = new List<Vector3>();
+        private readonly List<Color> _colors = new List<Color>();
+        private readonly List<Vector4> _uv0 = new List<Vector4>();
+        private readonly List<Vector4> _uv1 = new List<Vector4>();
+        private readonly List<int> _tris = new List<int>();
+
+        private sealed class Slot
+        {
+            public Mesh Mesh;
+        }
+
+        public void Awake()
+        {
+            _slots = new Slot[RingSlotCount + 1];
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                bool isTrail = i == TrailSlot;
+                var go = new GameObject(isTrail ? "Trail" : $"Reveal_{i}", typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(transform, false);
+                var mesh = new Mesh { name = isTrail ? "SurfaceTrailMesh" : $"SurfaceRevealMesh_{i}" };
+                go.GetComponent<MeshFilter>().mesh = mesh;
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = isTrail ? trailMaterial : revealMaterial;
+                // Flat unlit overlays, created purely at runtime (never
+                // serialized into a scene, so the editor build-data probe-
+                // anchor bake SceneBuilder.DisableProbes guards against does
+                // not apply here) - disabled anyway since probes would be
+                // pure wasted cost on geometry that never uses them.
+                renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                _slots[i] = new Slot { Mesh = mesh };
+            }
+        }
+
+        // Mirrors SurfaceMemory.Initialize(): called once by GameBootstrap
+        // after room.Build(), so room.Segments already exists.
+        public void Initialize()
+        {
+            _ledger = new RevealLedger(room.Segments.All.Count);
+            LastPressSlot = -1;
+            RevealedSegmentCount = 0;
+        }
+
+        // Test/introspection accessor: slots 0..3 are the reveal ring,
+        // slot 4 is the trail.
+        public Mesh SlotMesh(int slot) => _slots[slot].Mesh;
+
+        // Pushes this frame's shader globals only - no mesh is touched, so
+        // this never moves MeshRebuildCount (that counter is Press()'s own).
+        public void Update()
+        {
+            Shader.SetGlobalFloat(EchoTimeId, ClockDriver.EchoClock.Now);
+            Shader.SetGlobalFloat(WaveSpeedId, tuning.waveSpeed);
+            Shader.SetGlobalFloat(LifeDistanceId, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds));
+            Shader.SetGlobalFloat(BounceKeepId, tuning.bounceKeep);
+            Shader.SetGlobalFloat(HoldSecondsId, tuning.holdSeconds);
+            Shader.SetGlobalFloat(FadeSecondsId, tuning.fadeSeconds);
+            Shader.SetGlobalFloat(StripeWidthPxId, tuning.revealStripeWidthPx);
+            Shader.SetGlobalFloat(WorldPerPixelId, WorldPerPixel());
+            Shader.SetGlobalFloat(GradientDecayId, tuning.revealGradientDecay);
+            Shader.SetGlobalFloat(TrailFloorId, tuning.trailFloor);
+        }
+
+        private float WorldPerPixel()
+        {
+            var cam = Camera.main;
+            return cam != null ? (2f * cam.orthographicSize / Screen.height) : 0.01f;
+        }
+
+        public void Press(Vector2 origin, float pressTime)
+        {
+            float maxRadius = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+            Visibility.Compute(origin.ToCore(), room.Segments, maxRadius, _scratchIntervals);
+
+            int slot = (LastPressSlot + 1) % RingSlotCount;
+            LastPressSlot = slot;
+
+            _verts.Clear();
+            _colors.Clear();
+            _uv0.Clear();
+            _uv1.Clear();
+            _tris.Clear();
+
+            foreach (var interval in _scratchIntervals)
+            {
+                var segment = room.Segments.All[interval.SegmentId];
+                EmitChunkedStrip(segment, interval.T0, interval.T1, origin, pressTime);
+                RecordLedgerChunks(segment, interval.T0, interval.T1, origin, pressTime);
+            }
+
+            WriteMesh(_slots[slot].Mesh);
+            RevealedSegmentCount = CountRevealedSegments();
+            RebuildTrailMesh();
+        }
+
+        public MemoryState StateAt(Vector2 world)
+        {
+            var (segId, t) = NearestSegmentPoint(world);
+            if (segId < 0 || !_ledger.TryGetRevealTime(segId, t, out float revealTime)) return MemoryState.Forgotten;
+            float age = ClockDriver.EchoClock.Now - revealTime;
+            return MemoryCurve.State(age, tuning.holdSeconds, tuning.fadeSeconds);
+        }
+
+        public float BrightnessAt(Vector2 world)
+        {
+            var (segId, t) = NearestSegmentPoint(world);
+            if (segId < 0 || !_ledger.TryGetRevealTime(segId, t, out float revealTime)) return 0f;
+            float age = ClockDriver.EchoClock.Now - revealTime;
+            return MemoryCurve.Brightness(age, tuning.holdSeconds, tuning.fadeSeconds);
+        }
+
+        private int ChunkCount(Segment segment, float t0, float t1)
+        {
+            float worldLength = segment.Length * (t1 - t0);
+            float chunkMeters = Mathf.Max(0.05f, tuning.revealChunkMeters);
+            return Mathf.Max(1, Mathf.CeilToInt(worldLength / chunkMeters - 1e-4f));
+        }
+
+        // Live (just-pressed) strip: every chunk shares the one real press
+        // origin and press time - the shader reconstructs this stretch's
+        // reveal time itself (tPress + 2*distance/waveSpeed), per segment.
+        private void EmitChunkedStrip(Segment segment, float t0, float t1, Vector2 source, float pressTime)
+        {
+            int chunks = ChunkCount(segment, t0, t1);
+            var color = ColorFor(segment.MaterialId);
+            var outward = (-segment.Normal).ToUnity();
+            for (int i = 0; i < chunks; i++)
+            {
+                float cs = t0 + (t1 - t0) * i / chunks;
+                float ce = t0 + (t1 - t0) * (i + 1) / chunks;
+                var startPos = segment.PointAt(cs).ToUnity();
+                var endPos = segment.PointAt(ce).ToUnity();
+                AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, source, pressTime, segment.Reflectivity);
+            }
+        }
+
+        // Trail strip: rebuilt from the ledger, which accumulates reveals
+        // from many different presses and remembers only each stretch's own
+        // reveal time, not which press (or origin) produced it. Setting the
+        // source to the chunk's own wall position makes the shader's
+        // distance term 0, so its reconstructed reveal time collapses to
+        // exactly the ledger's own stored value - the one physically
+        // meaningful quantity a persisted reveal still carries.
+        private void EmitChunkedStripTrail(Segment segment, float t0, float t1, float revealTime)
+        {
+            int chunks = ChunkCount(segment, t0, t1);
+            var color = ColorFor(segment.MaterialId);
+            var outward = (-segment.Normal).ToUnity();
+            for (int i = 0; i < chunks; i++)
+            {
+                float cs = t0 + (t1 - t0) * i / chunks;
+                float ce = t0 + (t1 - t0) * (i + 1) / chunks;
+                var startPos = segment.PointAt(cs).ToUnity();
+                var endPos = segment.PointAt(ce).ToUnity();
+                var selfSource = segment.PointAt((cs + ce) * 0.5f).ToUnity();
+                AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, selfSource, revealTime, segment.Reflectivity);
+            }
+        }
+
+        private void AppendChunkVertices(Vector2 start, Vector2 end, Vector2 outward, Color color, float gate,
+            Vector2 source, float tPress, float reflectivity)
+        {
+            int baseIndex = _verts.Count;
+            var c = new Color(color.r, color.g, color.b, gate);
+            var uv1 = new Vector4(source.x, source.y, tPress, reflectivity);
+
+            _verts.Add(new Vector3(start.x, start.y, 0f)); // start, inner (crossT 0)
+            _verts.Add(new Vector3(start.x, start.y, 0f)); // start, outer (crossT 1)
+            _verts.Add(new Vector3(end.x, end.y, 0f));     // end, inner (crossT 0)
+            _verts.Add(new Vector3(end.x, end.y, 0f));     // end, outer (crossT 1)
+
+            _colors.Add(c); _colors.Add(c); _colors.Add(c); _colors.Add(c);
+
+            _uv0.Add(new Vector4(0f, 0f, outward.x, outward.y));
+            _uv0.Add(new Vector4(1f, 0f, outward.x, outward.y));
+            _uv0.Add(new Vector4(0f, 0f, outward.x, outward.y));
+            _uv0.Add(new Vector4(1f, 0f, outward.x, outward.y));
+
+            _uv1.Add(uv1); _uv1.Add(uv1); _uv1.Add(uv1); _uv1.Add(uv1);
+
+            _tris.Add(baseIndex + 0); _tris.Add(baseIndex + 1); _tris.Add(baseIndex + 2);
+            _tris.Add(baseIndex + 1); _tris.Add(baseIndex + 3); _tris.Add(baseIndex + 2);
+        }
+
+        private void RecordLedgerChunks(Segment segment, float t0, float t1, Vector2 origin, float pressTime)
+        {
+            int chunks = ChunkCount(segment, t0, t1);
+            for (int i = 0; i < chunks; i++)
+            {
+                float cs = t0 + (t1 - t0) * i / chunks;
+                float ce = t0 + (t1 - t0) * (i + 1) / chunks;
+                var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
+                float dist = Vector2.Distance(origin, mid);
+                float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
+                _ledger.Record(segment.Id, cs, ce, revealTime);
+            }
+        }
+
+        private void RebuildTrailMesh()
+        {
+            _verts.Clear();
+            _colors.Clear();
+            _uv0.Clear();
+            _uv1.Clear();
+            _tris.Clear();
+
+            foreach (var segment in room.Segments.All)
+            {
+                int n = _ledger.IntervalCount(segment.Id);
+                for (int i = 0; i < n; i++)
+                {
+                    var (t0, t1, revealTime) = _ledger.IntervalAt(segment.Id, i);
+                    EmitChunkedStripTrail(segment, t0, t1, revealTime);
+                }
+            }
+
+            WriteMesh(_slots[TrailSlot].Mesh);
+        }
+
+        private void WriteMesh(Mesh mesh)
+        {
+            mesh.Clear();
+            mesh.SetVertices(_verts);
+            mesh.SetColors(_colors);
+            mesh.SetUVs(0, _uv0);
+            mesh.SetUVs(1, _uv1);
+            mesh.SetTriangles(_tris, 0);
+            mesh.RecalculateBounds();
+            MeshRebuildCount++;
+        }
+
+        private int CountRevealedSegments()
+        {
+            int count = 0;
+            foreach (var segment in room.Segments.All)
+            {
+                if (_ledger.IntervalCount(segment.Id) > 0) count++;
+            }
+            return count;
+        }
+
+        // rgb for the COLOR channel: tuning.revealColor for a wall edge
+        // (materialId 0), the EchoAudio material table's hue otherwise -
+        // Stage 5's SurfaceAcoustics override is not implemented here (out
+        // of this stage's scope, see the plan's §7/§11.4).
+        private Color ColorFor(int materialId) => materialId == 0 ? tuning.revealColor : EchoAudio.ColorOf(materialId);
+
+        private (int segmentId, float t) NearestSegmentPoint(Vector2 world)
+        {
+            var p = world.ToCore();
+            int bestId = -1;
+            float bestT = 0f;
+            float bestDist = float.MaxValue;
+            foreach (var seg in room.Segments.All)
+            {
+                var ab = seg.B - seg.A;
+                float len2 = ab.SqrLength;
+                float t = len2 < 1e-9f ? 0f : Vec2.Dot(p - seg.A, ab) / len2;
+                float tc = Mathf.Clamp01(t);
+                var closest = seg.A + ab * tc;
+                float d = Vec2.Distance(p, closest);
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestId = seg.Id;
+                    bestT = tc;
+                }
+            }
+            return (bestId, bestT);
+        }
+    }
+}
