@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+
+namespace EchoLocation.Core
+{
+    // One occluding wall/object edge, in a flat, ordering-free list - the
+    // unit Visibility.Compute sweeps over instead of per-sample points.
+    public readonly struct Segment
+    {
+        public readonly int Id;
+        public readonly Vec2 A, B;
+        public readonly float Reflectivity;
+        public readonly int MaterialId;
+        public readonly bool InteriorIsLeft;
+
+        public Segment(int id, Vec2 a, Vec2 b, float reflectivity, int materialId, bool interiorIsLeft)
+        {
+            Id = id;
+            A = a;
+            B = b;
+            Reflectivity = reflectivity;
+            MaterialId = materialId;
+            InteriorIsLeft = interiorIsLeft;
+        }
+
+        public Vec2 Normal => SurfaceSampling.EdgeNormal(A, B, InteriorIsLeft);
+        public float Length => Vec2.Distance(A, B);
+        public Vec2 PointAt(float t) => Vec2.Lerp(A, B, t);
+    }
+
+    // One closed polygon's worth of segments, before they are flattened and
+    // numbered into a RoomSegments - the room's own walls, or one object's
+    // silhouette.
+    public readonly struct SegmentSource
+    {
+        public readonly Vec2[] Points;
+        public readonly bool InteriorIsLeft;
+        public readonly float[] EdgeReflectivity; // null => every edge is 1f
+        public readonly int MaterialId;
+
+        public SegmentSource(Vec2[] points, bool interiorIsLeft, float[] edgeReflectivity, int materialId)
+        {
+            Points = points;
+            InteriorIsLeft = interiorIsLeft;
+            EdgeReflectivity = edgeReflectivity;
+            MaterialId = materialId;
+        }
+    }
+
+    // The whole scene's occluders, flattened into one contiguously-numbered
+    // list - what Visibility.Compute sweeps.
+    public sealed class RoomSegments
+    {
+        private readonly Segment[] _all;
+        public IReadOnlyList<Segment> All => _all;
+
+        private RoomSegments(Segment[] all)
+        {
+            _all = all;
+        }
+
+        public static RoomSegments From(IReadOnlyList<SegmentSource> sources)
+        {
+            var list = new List<Segment>();
+            int id = 0;
+            foreach (var source in sources)
+            {
+                int n = source.Points.Length;
+                for (int i = 0; i < n; i++)
+                {
+                    var a = source.Points[i];
+                    var b = source.Points[(i + 1) % n];
+                    float reflectivity = source.EdgeReflectivity != null ? source.EdgeReflectivity[i] : 1f;
+                    list.Add(new Segment(id, a, b, reflectivity, source.MaterialId, source.InteriorIsLeft));
+                    id++;
+                }
+            }
+            return new RoomSegments(list.ToArray());
+        }
+
+        // Evenly-spaced points on a circle, walked CCW - used for the pillar
+        // (and any other round object) as a regular polygon stand-in.
+        public static Vec2[] Ngon(Vec2 centre, float radius, int sides)
+        {
+            var points = new Vec2[sides];
+            for (int i = 0; i < sides; i++)
+            {
+                float angle = 2f * MathF.PI * i / sides;
+                points[i] = centre + new Vec2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
+            }
+            return points;
+        }
+    }
+}
