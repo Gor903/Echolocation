@@ -13,7 +13,7 @@ Baseline before any work, at `6e3000f`: EditMode 181/181, PlayMode 60/60, consol
 |---|---|---|
 | 0 — baseline | — | Done. Reference frames in `scratchpad/stage0-reference/`. Android profiling not possible on this machine. |
 | 1 — visibility polygon | `feature/visibility-polygon-refactor` @ `bcb5b08` | **Green and committed.** EditMode 206/206, PlayMode 61/61. |
-| 2 — GPU wall reveal | `stage2-surface-memory` @ `f1575b4` | **WIP, not green.** EditMode 216/216; 3 PlayMode failures with the flag OFF. |
+| 2 — GPU wall reveal | `stage2-surface-memory` @ `816099a` | **Green.** EditMode 216/216, PlayMode 67/67 with the flag off. Shader renders and matches the reference closely. Flag still 0 — see "Stage 2's open question". |
 | 3 — GPU wave rings | `stage3-wave-renderer` @ `a8dac09` | **WIP, broken.** Fails the visual gate — draws the wave wrong. |
 | 4 — scheduler + audio | — | Not started. Depends on stage 2. |
 | 5 — levels as data | — | Not started. |
@@ -47,6 +47,32 @@ a lot — 10 disagreements down to 4, and the harmful false-positive case from 1
 applying it; the perf test is doing its job.
 
 `AgentScripts/TimeVisibility.cs` (entry `TimeVisibility.Run`) is the timing harness.
+
+## Stage 2's open question
+
+The shader renders and matches the stage 0 reference on walls lit, hue, glow and the
+hard cut at corners. One difference needs a human call: the near-field immediately around
+the player reads as a **brighter filled block** in the old renderer than in the shader.
+Compare `scratchpad/stage0-reference/gameplay_4_notch_arc_1.2s.png` against the same file
+under `EchoLocation-stage2/docs/publishing/art/screenshots/`. If the old look is wanted,
+it is a shader constant, not a redesign.
+
+Turning the flag on for real still needs the ~26 `StateOf(sampleIndex)` ->
+`StateAt(worldPoint)` test rewrites described below — that is about an hour of work and is
+independent of whether the shader is correct.
+
+### Three defects found in stage 2 that the suite could not see
+Worth repeating because the pattern will recur in stages 3-6:
+1. An integration test loaded the Gameplay scene and never unloaded it, so the next
+   fixture inherited a second set of wall colliders. Passed in isolation, failed in order.
+2. `GameBootstrap` skipped `surfaceMemory.Initialize()` when the GPU flag was on, but
+   `EchoScheduler` calls `surfaceMemory.Reveal()` directly — and a direct call does not
+   care that a MonoBehaviour is disabled. Every echo threw.
+3. `SurfaceMemoryGpu.Press()` was wired only to `player.OnVoice`. Tests and the capture go
+   through `DebugSeams.ForceVoice` -> `WaveSystem.EmitVoice`, bypassing it, so the
+   component built no mesh and the wall stayed black everywhere except under a real
+   finger. **216 EditMode, 67 PlayMode and the screenshot test all passed while nothing
+   was drawn.** Only looking at the PNG caught it.
 
 ## The plan flaw to fix before resuming
 
