@@ -134,6 +134,22 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator VoicePress_FromRoomCentre_RevealsAtLeastOneObjectSample()
         {
+            // Force the player into room 0's own centre (same point
+            // ReflectedRay_EndsAtItsTruncatedBudget_NotAtFullLifeDistance
+            // and ChangingBounceKeep_MovesAReflectedRaysEndDistance already
+            // use) rather than relying on wherever default spawn + seed=1
+            // happen to place the nearest object. Before the door-zone
+            // footprint fix (RoomBuilder.IsInsideAnyDoorZone), this test
+            // only passed because seed=1 illegally dropped a pillar in the
+            // corridor doorway close to spawn; with that bug fixed, every
+            // legitimately-placed seed=1 object sits well outside the one-
+            // way lifeDistance (waveSpeed*lifeSeconds=2) of default spawn -
+            // confirmed by dumping seed=1's real object positions, whose
+            // nearest (the shelf at (-0.61,-2.71)) is ~0.8 units from this
+            // room-0 centre, comfortably within reveal range regardless of
+            // seed/RNG side effects.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(0f, -3.25f));
+            yield return null;
             DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
             yield return null;
             DebugSeams.AdvanceClock(3f);
@@ -313,10 +329,11 @@ namespace EchoLocation.Tests
             // strictly short of the wave's full life distance, at exactly
             // WaveMath.ReflectedEndDistance(hitDistance, life, bounceKeep).
             //
-            // Forced near wall CD, close to corner D: verified live that
-            // every primary ray from here reflects at least once in this
-            // compact room, so a reflected ray is guaranteed to exist.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(1.3f, 0.85f));
+            // Forced at the centre of room 0 (cx=0, the 1.0-reflectivity
+            // feature-wall room closest to spawn in HotelLayout.Default):
+            // every wall of this room sits a few metres away, so at least
+            // one of the wave's primary rays is guaranteed to reflect.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(0f, -3.25f));
             yield return null;
             DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
             yield return null;
@@ -353,7 +370,8 @@ namespace EchoLocation.Tests
             float originalKeep = _room.tuning.bounceKeep;
             try
             {
-                DebugSeams.ForcePlayerAt(_player, new Vector2(1.3f, 0.85f));
+                // Same room-0 centre as ReflectedRay_EndsAtItsTruncatedBudget_NotAtFullLifeDistance above.
+                DebugSeams.ForcePlayerAt(_player, new Vector2(0f, -3.25f));
                 yield return null;
 
                 _room.tuning.bounceKeep = 0.6f;
@@ -500,8 +518,11 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Player_StopsAtWall_AndDoesNotTunnelThrough()
         {
-            // Drive the player hard toward the known bottom wall at y=-3.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-1, -2.5f));
+            // Drive the player hard toward the corridor's own bottom wall
+            // (y=-CorridorHalfWidth=-1.25) - x=-2 sits inside the corridor,
+            // left of room 0's doorway (x in [-0.8,0.8]), so this never
+            // drifts into a door opening.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-2f, -0.75f));
             _fakeInput.MoveAxis = Vector2.down;
 
             for (int i = 0; i < 60; i++)
@@ -509,8 +530,8 @@ namespace EchoLocation.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.Greater(_player.transform.position.y, -3f,
-                "the player must not tunnel past the room's bottom wall");
+            Assert.Greater(_player.transform.position.y, -1.25f,
+                "the player must not tunnel past the corridor's bottom wall");
         }
 
         [UnityTest]
@@ -581,13 +602,15 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator ConcaveCorner_ProducesBothConstructiveAndDestructiveSamples()
         {
-            // Real notch coordinates found by scanning the live room:
-            // standing near room corner A(-3,-3) (an ordinary, acoustically
-            // concave 90-degree room corner per Interference.IsConcaveVertex
-            // - see docs/ECHO-WAVE-LIFECYCLE.md phase 1 "the reverse case")
-            // produces both gain > 1 (constructive) and gain < 1
-            // (destructive) samples on the two walls meeting there.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-2.5f, -1.5f));
+            // Room 0's own far-wall corner at (-2,-4.75) (an ordinary,
+            // acoustically concave 90-degree room corner per
+            // Interference.IsConcaveVertex - see
+            // docs/ECHO-WAVE-LIFECYCLE.md phase 1 "the reverse case"), both
+            // adjacent edges at reflectivity 1.0 (room 0 is HotelLayout's
+            // feature-wall==1.0 room, closest to spawn) - produces both
+            // gain > 1 (constructive) and gain < 1 (destructive) samples on
+            // the two walls meeting there.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-1.5f, -3.25f));
             yield return null;
 
             WaveSystem.SampleHit[] captured = null;
@@ -622,7 +645,7 @@ namespace EchoLocation.Tests
             // ConcaveCorner_ProducesBothConstructiveAndDestructiveSamples,
             // which already proves this position produces samples with
             // gain far from 1.0 on both sides), not a hardcoded 1f.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-2.5f, -1.5f));
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-1.5f, -3.25f));
             yield return null;
             DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
             yield return null;
@@ -644,6 +667,119 @@ namespace EchoLocation.Tests
             }
             Assert.IsTrue(anyNonTrivialGain,
                 "expected at least one wall/object echo-audio candidate near the concave corner to carry a non-trivial (not ~1.0) interference gain");
+        }
+
+        [UnityTest]
+        public IEnumerator RoomBuilder_HotelLayout_ExposesSixFeatureEdges_MatchingTheLayout()
+        {
+            // The shipped Gameplay.unity (SceneBuilder.BuildGameplayScene) is
+            // wired to HotelCorridor, not just an in-test RoomBuilder - this
+            // is the end-to-end check that it actually shipped that way.
+            yield return null;
+            Assert.AreEqual(LayoutKind.HotelCorridor, _room.layout,
+                "Gameplay.unity's RoomBuilder must ship the hotel-corridor layout");
+
+            var layout = HotelLayout.Default;
+            Assert.AreEqual(6, layout.FeatureEdge.Length);
+            Assert.AreEqual(6, new System.Collections.Generic.HashSet<int>(layout.FeatureEdge).Count,
+                "feature edges must be distinct");
+
+            float[] expected = { 1.0f, 0.8f, 0.6f, 0.4f, 0.2f, 0.0f };
+            for (int i = 0; i < 6; i++)
+            {
+                int edge = layout.FeatureEdge[i];
+                Assert.AreEqual(expected[i], _room.WallEdgeReflectivity[edge], 1e-5f,
+                    $"room {i}'s feature edge reflectivity, read off the live scene's RoomBuilder");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Player_CanWalkThroughADoorway_IntoARoom()
+        {
+            // Clear this run's randomly-placed furniture first: this test's
+            // intent is purely "is the doorway itself wide enough to walk
+            // through", and seed=1 happens to drop a pillar in the corridor
+            // en route to room 0's door (0.18, -1.12) - an unrelated, flaky
+            // confound for a test about door geometry, not furniture layout
+            // (that is RoomBuilder_SpawnObjectsTrue_StillSpawnsObjects_BetweenMinAndMax's job).
+            foreach (var go in _room.SpawnedObjects) Object.Destroy(go);
+            yield return null;
+
+            // Room 0's doorway (cx=0, DoorWidth=1.6) sits directly ahead of
+            // HotelLayout.Default.PlayerSpawn. Walk right into the doorway,
+            // then down through the throat and into the room itself.
+            DebugSeams.ForcePlayerAt(_player, HotelLayout.Default.PlayerSpawn.ToUnity());
+            yield return null;
+
+            _fakeInput.MoveAxis = new Vector2(1f, 0f);
+            for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
+
+            _fakeInput.MoveAxis = new Vector2(0f, -1f);
+            for (int i = 0; i < 80; i++) yield return new WaitForFixedUpdate();
+
+            var pos = _player.transform.position;
+            Assert.Less(pos.y, -1.75f,
+                "expected the player to walk down through room 0's doorway, past the throat (y=-1.75), into the room itself");
+            Assert.Greater(pos.x, -2.5f);
+            Assert.Less(pos.x, 2.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator ZeroReflectivityWall_NeverReveals_FromInsideItsOwnRoom()
+        {
+            // Top room index 2 (cx=13.75) carries HotelLayout.Default's 0%
+            // feature wall - see HotelLayout.Build's room/top reflectivity
+            // assignment order. Runs against the live Gameplay.unity scene
+            // (not an isolated in-test room) to prove the end-to-end wiring:
+            // the far wall must never reveal, while this same room's own
+            // (reflectivity 1.0) side wall still does - proving the far
+            // wall's silence is about its reflectivity, not unreachability.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(13.75f, 3.25f));
+            yield return null;
+            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
+            yield return null;
+            DebugSeams.AdvanceClock(6f);
+            for (int i = 0; i < 60; i++) yield return null;
+
+            var zeroWallSamples = SamplesOnSegment(new Vector2(11.75f, 4.75f), new Vector2(15.75f, 4.75f));
+            Assert.Greater(zeroWallSamples.Count, 0, "vacuity guard: expected samples on the zero-reflectivity far wall");
+            foreach (int i in zeroWallSamples)
+            {
+                Assert.AreEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(i),
+                    "the live scene's 0%-reflective far wall must never reveal");
+            }
+
+            var sideWallSamples = SamplesOnSegment(new Vector2(11.75f, 1.75f), new Vector2(11.75f, 4.75f));
+            Assert.Greater(sideWallSamples.Count, 0, "vacuity guard: expected samples on the room's own (full-reflectivity) side wall");
+            bool anySideRevealed = false;
+            foreach (int i in sideWallSamples)
+            {
+                if (_surfaceMemory.StateOf(i) != MemoryState.Forgotten) { anySideRevealed = true; break; }
+            }
+            Assert.IsTrue(anySideRevealed,
+                "the room's own side wall (reflectivity 1.0) must still reveal - proves the far wall's silence is about reflectivity, not room reachability");
+        }
+
+        // margin trims both ends: the exact corner vertex at t=0/t=len is
+        // shared with the adjacent (different-reflectivity) edge - see
+        // RoomBuilder.AddPolygonSamplesWithCorners's comment on why
+        // SurfaceMemory needs per-edge samples kept distinct at corners.
+        private System.Collections.Generic.List<int> SamplesOnSegment(Vector2 a, Vector2 b, float margin = 0.1f, float tol = 0.05f)
+        {
+            var result = new System.Collections.Generic.List<int>();
+            var dir = b - a;
+            float len = dir.magnitude;
+            var dirN = dir / len;
+            for (int i = 0; i < _room.Samples.Count; i++)
+            {
+                var p = _room.Samples.Positions[i];
+                var toP = p - a;
+                float along = Vector2.Dot(toP, dirN);
+                if (along < margin || along > len - margin) continue;
+                var closest = a + dirN * Mathf.Clamp(along, 0f, len);
+                if (Vector2.Distance(p, closest) <= tol) result.Add(i);
+            }
+            return result;
         }
     }
 }

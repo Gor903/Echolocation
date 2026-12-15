@@ -175,6 +175,40 @@ namespace EchoLocation.Tests
         }
 
         [Test]
+        public void ReflectedBudget_AtFullReflectivity_EqualsReflectedEndDistance()
+        {
+            float expected = WaveMath.ReflectedEndDistance(hitDistance: 2f, lifeDistance: 5f, bounceKeep: 0.6f);
+            Assert.AreEqual(expected, WaveMath.ReflectedBudget(hitDistance: 2f, life: 5f, bounceKeep: 0.6f, reflectivity: 1f), 1e-5f);
+        }
+
+        [Test]
+        public void ReflectedBudget_BounceAtTheOrigin_AtZeroReflectivity_IsZero()
+        {
+            // Hitting right at the origin with a fully absorbing surface
+            // leaves no reflected segment at all - 0 is both the hit point
+            // and the end of the wave's travel.
+            Assert.AreEqual(0f, WaveMath.ReflectedBudget(hitDistance: 0f, life: 5f, bounceKeep: 0.6f, reflectivity: 0f), 1e-5f);
+        }
+
+        [Test]
+        public void ReflectedBudget_AtZeroReflectivity_EqualsTheHitDistanceItself()
+        {
+            // A fully absorbing wall stops the wave exactly where it hit -
+            // no reflected segment beyond hitDistance.
+            Assert.AreEqual(2f, WaveMath.ReflectedBudget(hitDistance: 2f, life: 5f, bounceKeep: 0.6f, reflectivity: 0f), 1e-5f);
+        }
+
+        [Test]
+        public void ReflectedBudget_IsLinearInReflectivity()
+        {
+            float atHalf = WaveMath.ReflectedBudget(hitDistance: 2f, life: 5f, bounceKeep: 0.6f, reflectivity: 0.5f);
+            float atFull = WaveMath.ReflectedBudget(hitDistance: 2f, life: 5f, bounceKeep: 0.6f, reflectivity: 1f);
+            // budget = hitDistance + bounceKeep*reflectivity*(life-hitDistance), so at r=0.5
+            // the extra-over-hitDistance portion is exactly half of the r=1 case's extra portion.
+            Assert.AreEqual((atFull - 2f) * 0.5f, atHalf - 2f, 1e-5f);
+        }
+
+        [Test]
         public void VisualEndDistance_ReturnsTheEffectiveLifeUnchanged_NoRingStackTerm()
         {
             // Step 0: the ring stack now freezes together and fades out

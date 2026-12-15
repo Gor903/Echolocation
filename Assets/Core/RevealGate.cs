@@ -34,5 +34,10 @@ namespace EchoLocation.Core
         // destructive interference node can suppress a reveal entirely when
         // the gain falls under this floor.
         public static bool PassesInterference(float gain, float floor) => gain >= floor;
+
+        // A separate, independent gate from PassesInterference's gain
+        // floor: this one is about a surface being (nearly) fully
+        // absorbing, not about destructive interference cancelling a path.
+        public static bool PassesReflectivity(float reflectivity, float epsilon = 0.01f) => reflectivity > epsilon;
     }
 }

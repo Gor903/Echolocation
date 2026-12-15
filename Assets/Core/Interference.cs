@@ -59,6 +59,16 @@ namespace EchoLocation.Core
             return Math.Clamp(gain, minGain, maxGain);
         }
 
+        // Mirror-image path amplitude for one reflected contribution off a
+        // wall edge with the given reflectivity - the same bounceKeep cut
+        // every real bounce takes (see WaveMath.ReflectedBudget), scaled by
+        // the edge's own reflectivity on top of the usual distance falloff.
+        // reflectivity=1 reproduces the old hardcoded-fully-reflective
+        // formula exactly (multiply-by-one) - the regression guard for the
+        // hotel-corridor feature's per-edge reflectivity wiring.
+        public static float MirrorAmplitude(float bounceKeep, float reflectivity, float pathLength, float lifeDistance, float distanceFadeStart)
+            => bounceKeep * reflectivity * WaveMath.DistanceFalloff(pathLength, lifeDistance, distanceFadeStart);
+
         // Physics-intent wrapper: a concave corner (an acoustic niche, two
         // edges meeting at an interior angle < 180 degrees) is the opposite
         // of a reflex vertex of the room polygon.

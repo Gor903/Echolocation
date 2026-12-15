@@ -30,18 +30,23 @@ namespace EchoLocation.Game
         public readonly List<Vector2> Normals = new List<Vector2>();
         public readonly List<Collider2D> Owner = new List<Collider2D>();
         public readonly List<int> MaterialId = new List<int>();
+        // Per-sample wall reflectivity (HotelLayout's per-edge coefficient) -
+        // 1f (no effect) for every object sample, since object material
+        // reflectivity is handled separately via EchoAudio's materialId table.
+        public readonly List<float> Reflectivity = new List<float>();
         public readonly List<Loop> Loops = new List<Loop>();
 
         private int _loopStart = -1;
 
         public int Count => Positions.Count;
 
-        public void Add(Vector2 position, Vector2 normal, Collider2D owner, int materialId)
+        public void Add(Vector2 position, Vector2 normal, Collider2D owner, int materialId, float reflectivity = 1f)
         {
             Positions.Add(position);
             Normals.Add(normal);
             Owner.Add(owner);
             MaterialId.Add(materialId);
+            Reflectivity.Add(reflectivity);
         }
 
         public void BeginLoop()

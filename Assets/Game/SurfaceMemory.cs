@@ -100,6 +100,10 @@ namespace EchoLocation.Game
 
         public MemoryState StateOf(int sampleIndex) => _timers[sampleIndex].State;
         public float BrightnessOf(int sampleIndex) => _timers[sampleIndex].Brightness;
+        // Test-only accessor: the raw strength multiplier last passed to
+        // Reveal (interference gain times wall reflectivity), independent of
+        // the timer's own time-based brightness decay.
+        public float RevealStrengthOf(int sampleIndex) => _revealStrength[sampleIndex];
 
         public void Update()
         {

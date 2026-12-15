@@ -68,5 +68,21 @@ namespace EchoLocation.Tests
             float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 0f, life: 100f, reflectivity: 1f, fadeStart: 0.6f, interferenceGain: 1.8f);
             Assert.AreEqual(1f, volume, 1e-5f);
         }
+
+        [Test]
+        public void Volume_IsExactlyProportionalToReflectivity()
+        {
+            // baseVolume kept low enough that neither call clamps at 1.
+            float full = EchoAudioMath.Volume(baseVolume: 0.5f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 1f);
+            float partial = EchoAudioMath.Volume(baseVolume: 0.5f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 0.4f);
+            Assert.AreEqual(0.4f * full, partial, 1e-5f);
+        }
+
+        [Test]
+        public void Volume_AtZeroReflectivity_IsZero()
+        {
+            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces: 0, travelled: 10f, life: 100f, reflectivity: 0f);
+            Assert.AreEqual(0f, volume, 1e-5f);
+        }
     }
 }

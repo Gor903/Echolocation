@@ -87,5 +87,21 @@ namespace EchoLocation.Tests
             Assert.IsTrue(RevealGate.EchoReachesPlayer(
                 outbound: 1f, straightReturn: 1f, lifeDistance: 5f, bounceKeep: 0.6f));
         }
+
+        [Test]
+        public void PassesReflectivity_AboveTheFloor_Allows()
+        {
+            Assert.IsTrue(RevealGate.PassesReflectivity(1.0f));
+            Assert.IsTrue(RevealGate.PassesReflectivity(0.2f));
+        }
+
+        [Test]
+        public void PassesReflectivity_AtZero_Blocks()
+        {
+            // A separate gate from PassesInterference's 0.35 floor - this
+            // one is about a surface being fully absorbing, not about
+            // destructive interference.
+            Assert.IsFalse(RevealGate.PassesReflectivity(0.0f));
+        }
     }
 }
