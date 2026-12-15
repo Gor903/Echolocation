@@ -593,6 +593,13 @@ namespace EchoLocation.Tests
         {
             _fakeInput.VoicePressedThisFrame = true;
             yield return null;
+            // FakeInputSource is a plain holder - nothing clears it, despite
+            // the "ThisFrame" name. Leaving it set means PlayerController
+            // emits a fresh wave the moment the cooldown lapses below, so the
+            // count never reaches zero and the test passes or fails purely on
+            // whether PlayerController.Update runs before WaveSystem.Update.
+            _fakeInput.VoicePressedThisFrame = false;
+
             var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
 
             float waitSeconds = WaveMath.VisualEndDistance(wave.VisualLifeDistance)

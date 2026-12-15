@@ -1,27 +1,37 @@
 # Wave/echo refactor — state as of 15 Dec 2026
 
 Plan being implemented: `План упрощения системы волны и эха.md` (repo root).
-Worked plan with exact types, mesh layouts and shaders:
-`/tmp/.../scratchpad/architect-plan.md` — **copy this somewhere permanent before the
-scratchpad is cleared.**
+Worked plan with exact types, mesh layouts and shaders: `docs/refactor-plan-detailed.md`.
+Before/after frames for the visual gate: `docs/refactor-compare/`.
 
 Baseline before any work, at `6e3000f`: EditMode 181/181, PlayMode 60/60, console clean.
 
 ## Where each stage stands
 
-| Stage | Branch | State |
-|---|---|---|
-| 0 — baseline | — | Done. Reference frames in `scratchpad/stage0-reference/`. Android profiling not possible on this machine. |
-| 1 — visibility polygon | `feature/visibility-polygon-refactor` @ `bcb5b08` | **Green and committed.** EditMode 206/206, PlayMode 61/61. |
-| 2 — GPU wall reveal | `stage2-surface-memory` @ `816099a` | **Green.** EditMode 216/216, PlayMode 67/67 with the flag off. Shader renders and matches the reference closely. Flag still 0 — see "Stage 2's open question". |
-| 3 — GPU wave rings | `stage3-wave-renderer` @ `a8dac09` | **WIP, broken.** Fails the visual gate — draws the wave wrong. |
-| 4 — scheduler + audio | — | Not started. Depends on stage 2. |
-| 5 — levels as data | — | Not started. |
-| 6 — deletions + docs | — | Not started. |
+Stages 1, 2 and 3 are all merged into `feature/visibility-polygon-refactor`.
 
-All three feature flags (`useGpuSurfaceMemory`, `useGpuWaveRenderer`,
-`useVisibilityGating`) are **0**. The game on `main` and on
-`feature/visibility-polygon-refactor` behaves exactly as it did before.
+| Stage | State |
+|---|---|
+| 0 — baseline | Done. Android profiling not possible on this machine; see the replacement checks below. |
+| 1 — visibility polygon | **Green.** Exact sweep in `Core/`, engine-free, 24 new tests. |
+| 2 — GPU wall reveal | **Green.** Shader + two materials + `SurfaceMemoryGpu` + `MemoryCurve`. Visual approved. |
+| 3 — GPU wave rings | **Green.** Shader + material + `WaveRendererGpu` + mirror fans. Visual approved. |
+| 4 — scheduler + audio | Not started. Depends on stage 2. |
+| 5 — levels as data | Not started. |
+| 6 — deletions + docs | Not started. |
+
+Merged tree: **EditMode 216/216**, console clean, both GPU components wired into the
+regenerated scenes.
+
+Both flags (`useGpuSurfaceMemory`, `useGpuWaveRenderer`) are still **0**, so the game
+behaves exactly as before. Turning them on is blocked on one thing, described under
+"The plan flaw" below: roughly 26 PlayMode tests call `SurfaceMemory.StateOf(sampleIndex)`
+and need rewriting to `StateAt(worldPoint)`. That is stage 6 work in the plan as written,
+and it has to move earlier.
+
+The user reviewed the before/after frames in `docs/refactor-compare/` and approved both
+the stage 2 reveal and the stage 3 wave shape, including the stage 3 change where a close
+wall now cuts the ring instead of the wave leaking through it.
 
 ## Stage 1 — what landed
 
@@ -48,18 +58,23 @@ applying it; the perf test is doing its job.
 
 `AgentScripts/TimeVisibility.cs` (entry `TimeVisibility.Run`) is the timing harness.
 
-## Stage 2's open question
+## The visual gate — settled
 
-The shader renders and matches the stage 0 reference on walls lit, hue, glow and the
-hard cut at corners. One difference needs a human call: the near-field immediately around
-the player reads as a **brighter filled block** in the old renderer than in the shader.
-Compare `scratchpad/stage0-reference/gameplay_4_notch_arc_1.2s.png` against the same file
-under `EchoLocation-stage2/docs/publishing/art/screenshots/`. If the old look is wanted,
-it is a shader constant, not a redesign.
+Both shaders were compared against the stage 0 reference frame by frame and **approved by
+the user**. The frames are kept in `docs/refactor-compare/` with a README explaining each
+pair, because this is the only gate that works here: shaders are not unit-testable in this
+project, and three times during this work a fully green suite sat over something visibly
+broken.
 
-Turning the flag on for real still needs the ~26 `StateOf(sampleIndex)` ->
-`StateAt(worldPoint)` test rewrites described below — that is about an hour of work and is
-independent of whether the shader is correct.
+Two differences were accepted deliberately rather than overlooked:
+- **Stage 2** — the near-field around the player reads as a brighter filled block in the
+  old renderer and as narrower clean edges in the shader. If the old look is ever wanted
+  back it is a shader constant, not a redesign.
+- **Stage 3** — at 0.6 s the wave looks clearly different. The old renderer swept arcs
+  along ray paths and leaked wave through walls; the new one draws true circular
+  wavefronts clipped to the visibility polygon, so a close wall cuts the ring. That is the
+  plan's own goal («углы режутся резко»), in tension with its other goal («ощущение игры
+  не меняется»). The user chose the sharp cut.
 
 ### Three defects found in stage 2 that the suite could not see
 Worth repeating because the pattern will recur in stages 3-6:
@@ -105,11 +120,22 @@ not the code.
   `RevealGatingTests` load scenes and never unload them, and `ReflectivityRevealTests`
   then builds into whatever is left. Likely implicated in stage 2's 3 failures.
 
-## Worktrees
+## Worktrees — removed
 
-```
-/home/gor/Desktop/games/unity/EchoLocation-stage2   stage2-surface-memory
-/home/gor/Desktop/games/unity/EchoLocation-stage3   stage3-wave-renderer
-```
-Remove with `git worktree remove <path>` when no longer needed. Their Editors are shut
-down; only the main one is running.
+Stages 2 and 3 were built in parallel git worktrees with their own Editors. Both are
+merged and the worktrees are gone; everything lives in the main checkout now. The
+branches `stage2-surface-memory` and `stage3-wave-renderer` are kept as the per-stage
+history behind the merges.
+
+Two things learned if that is tried again: **two Editors is this machine's ceiling** (a
+third filled swap and risked the OOM killer), and merging two branches that both
+regenerate the same code-built `.unity` scenes is meaningless textually — regenerate with
+`SceneBuilder.BuildScenes()` instead of resolving the conflict by hand.
+
+## What to do next
+
+1. Move the `StateOf(sampleIndex)` -> `StateAt(worldPoint)` test rewrites out of stage 6
+   and do them now (~26 tests, about an hour). Until then neither flag can be turned on.
+2. Turn both flags on, re-run both suites, re-capture `docs/refactor-compare/`.
+3. Decide on `docs/stage1-fix3-WIP.patch` — correctness up, speed down (see above).
+4. Then stages 4, 5 and 6 in that order; stage 4 depends on stage 2.
