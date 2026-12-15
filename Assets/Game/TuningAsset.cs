@@ -69,6 +69,19 @@ namespace EchoLocation.Game
         public int revealGradientSteps = 8;
         public float revealGradientDecay = 4.5f;
 
+        // Stage 3 (visibility-polygon refactor, D1): side-by-side with the
+        // ray-fan WaveRenderer, picked by GameBootstrap. Default false - the
+        // game is byte-for-byte unchanged until this flips. Not mirrored
+        // into Core.TuningData: only Game-layer code (WaveSystem,
+        // WaveRendererGpu) reads it.
+        public bool useGpuWaveRenderer = false;
+
+        // Extra attenuation on a reflected wave's ring fan, on top of
+        // bounceKeep * reflectivity - mirror rings read as visually
+        // secondary to the direct wave, not just dimmer by the same amount
+        // reflectivity already implies.
+        public float mirrorStrengthScale = 0.5f;
+
         public TuningData ToCore() => new TuningData
         {
             WaveSpeed = waveSpeed,

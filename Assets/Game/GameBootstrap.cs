@@ -10,6 +10,7 @@ namespace EchoLocation.Game
         public RoomBuilder room;
         public WaveSystem waveSystem;
         public WaveRenderer waveRenderer;
+        public WaveRendererGpu waveRendererGpu;
         public EchoScheduler scheduler;
         public SurfaceMemory surfaceMemory;
         public EchoAudio echoAudio;
@@ -22,6 +23,12 @@ namespace EchoLocation.Game
         {
             room.Build();
             surfaceMemory.Initialize();
+
+            // Stage 3 (D1): WaveRendererGpu and the existing ray-fan
+            // WaveRenderer are mutually exclusive, picked by one bool -
+            // flipping it is the whole rollback, no code revert needed.
+            waveRenderer.enabled = !tuning.useGpuWaveRenderer;
+            waveRendererGpu.enabled = tuning.useGpuWaveRenderer;
 
             // IInputSource is an interface, so Unity can't serialize an
             // assignment to PlayerController.InputSource made at scene-build

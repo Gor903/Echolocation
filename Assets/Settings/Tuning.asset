@@ -52,3 +52,9 @@ MonoBehaviour:
   rulerMinorTickLengthPx: 6
   rulerMajorTickLengthPx: 14
   rulerDigitSizePx: 16
+  revealStripeWidthPx: 30
+  revealColor: {r: 0.25, g: 0.85, b: 0.95, a: 1}
+  revealGradientSteps: 8
+  revealGradientDecay: 4.5
+  useGpuWaveRenderer: 0
+  mirrorStrengthScale: 0.5

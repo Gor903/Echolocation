@@ -19,6 +19,7 @@ namespace EchoLocation.EditorTools
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
         private const string EchoEquationTestTuningAssetPath = "Assets/Settings/TuningEchoEquationTest.asset";
         private const string VertexColorMaterialPath = "Assets/Materials/VertexColorUnlit.mat";
+        private const string WaveRingMaterialPath = "Assets/Materials/WaveRing.mat";
 
         public static void CIBuildScenes()
         {
@@ -34,6 +35,7 @@ namespace EchoLocation.EditorTools
         {
             var tuning = LoadOrCreateTuning();
             LoadOrCreateVertexColorMaterial();
+            LoadOrCreateWaveRingMaterial();
 
             BuildStartScene();
             BuildGameplayScene(tuning);
@@ -115,6 +117,21 @@ namespace EchoLocation.EditorTools
             return mat;
         }
 
+        // Stage 3 of the visibility-polygon refactor (D8): WaveRendererGpu's
+        // ring shader, behind a committed .mat exactly like
+        // LoadOrCreateVertexColorMaterial above - never Shader.Find at
+        // runtime, or a release build's shader stripping returns null.
+        private static Material LoadOrCreateWaveRingMaterial()
+        {
+            Directory.CreateDirectory("Assets/Materials");
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(WaveRingMaterialPath);
+            if (existing != null) return existing;
+
+            var mat = new Material(Shader.Find("EchoLocation/WaveRing"));
+            AssetDatabase.CreateAsset(mat, WaveRingMaterialPath);
+            return mat;
+        }
+
         private static void BuildStartScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -164,6 +181,7 @@ namespace EchoLocation.EditorTools
         private static void BuildGameplayScene(TuningAsset tuning)
         {
             var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -203,6 +221,13 @@ namespace EchoLocation.EditorTools
             waveRenderer.room = room;
             waveRenderer.material = vertexColorMat;
             DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
+
+            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
+            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
+            waveRendererGpu.tuning = tuning;
+            waveRendererGpu.waveSystem = waveSystem;
+            waveRendererGpu.material = waveRingMat;
+            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
 
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
@@ -259,6 +284,7 @@ namespace EchoLocation.EditorTools
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRenderer = waveRenderer;
+            bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.scheduler = scheduler;
             bootstrap.surfaceMemory = surfaceMemory;
             bootstrap.echoAudio = echoAudio;
@@ -284,6 +310,7 @@ namespace EchoLocation.EditorTools
         private static void BuildRevealGatingTestScene(TuningAsset tuning)
         {
             var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -318,6 +345,13 @@ namespace EchoLocation.EditorTools
             waveRenderer.room = room;
             waveRenderer.material = vertexColorMat;
             DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
+
+            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
+            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
+            waveRendererGpu.tuning = tuning;
+            waveRendererGpu.waveSystem = waveSystem;
+            waveRendererGpu.material = waveRingMat;
+            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
 
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
@@ -370,6 +404,7 @@ namespace EchoLocation.EditorTools
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRenderer = waveRenderer;
+            bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.scheduler = scheduler;
             bootstrap.surfaceMemory = surfaceMemory;
             bootstrap.echoAudio = echoAudio;
@@ -394,6 +429,7 @@ namespace EchoLocation.EditorTools
         {
             var tuning = LoadOrCreateEchoEquationTestTuning();
             var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -433,6 +469,13 @@ namespace EchoLocation.EditorTools
             waveRenderer.room = room;
             waveRenderer.material = vertexColorMat;
             DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
+
+            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
+            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
+            waveRendererGpu.tuning = tuning;
+            waveRendererGpu.waveSystem = waveSystem;
+            waveRendererGpu.material = waveRingMat;
+            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
 
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
@@ -492,6 +535,7 @@ namespace EchoLocation.EditorTools
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRenderer = waveRenderer;
+            bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.scheduler = scheduler;
             bootstrap.surfaceMemory = surfaceMemory;
             bootstrap.echoAudio = echoAudio;
