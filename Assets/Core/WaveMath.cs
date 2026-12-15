@@ -23,6 +23,14 @@ namespace EchoLocation.Core
         public static float ReflectedEndDistance(float hitDistance, float lifeDistance, float bounceKeep)
             => hitDistance + bounceKeep * (lifeDistance - hitDistance);
 
+        // Same rule А as ReflectedEndDistance, but the kept remainder is
+        // additionally scaled by the surface's reflectivity: a fully
+        // reflective wall (r=1) reproduces ReflectedEndDistance exactly, a
+        // fully absorbing one (r=0) leaves no reflected budget at all
+        // (hitDistance itself - the wave simply stops there).
+        public static float ReflectedBudget(float hitDistance, float life, float bounceKeep, float reflectivity)
+            => hitDistance + bounceKeep * reflectivity * (life - hitDistance);
+
         // How far an echo can travel on its way back after touching a
         // surface at hitDistance (outbound) - the same bounceKeep cut rule А
         // applies, since the return leg is physically the same kind of

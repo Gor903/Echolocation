@@ -249,8 +249,10 @@ namespace EchoLocation.Game
                     float a0 = WaveMath.DistanceFalloff(r0, lifeDistance, core.DistanceFadeStart);
                     var contributions = new List<Interference.PathContribution> { new Interference.PathContribution(r0, a0) };
 
-                    TryAddMirrorContribution(origin, x, prev, vertex, core, lifeDistance, contributions);
-                    TryAddMirrorContribution(origin, x, vertex, next, core, lifeDistance, contributions);
+                    int prevEdgeIndex = ((i - 1) % poly.Count + poly.Count) % poly.Count;
+                    int nextEdgeIndex = i % poly.Count;
+                    TryAddMirrorContribution(origin, x, prev, vertex, prevEdgeIndex, core, lifeDistance, contributions);
+                    TryAddMirrorContribution(origin, x, vertex, next, nextEdgeIndex, core, lifeDistance, contributions);
 
                     var (amplitude, strongest) = Interference.Superpose(contributions.ToArray(), core.InterferenceWavelength);
                     gains[s] = Interference.Gain(amplitude, strongest, core.InterferenceDepth, core.InterferenceMinGain, core.InterferenceMaxGain);
@@ -270,7 +272,7 @@ namespace EchoLocation.Game
             return Vector2.Distance(p, closest) <= tol;
         }
 
-        private void TryAddMirrorContribution(Vector2 origin, Vector2 x, Vector2 edgeFrom, Vector2 edgeTo,
+        private void TryAddMirrorContribution(Vector2 origin, Vector2 x, Vector2 edgeFrom, Vector2 edgeTo, int edgeIndex,
             TuningData core, float lifeDistance, List<Interference.PathContribution> contributions)
         {
             var edgeDir = (edgeTo - edgeFrom).normalized;
@@ -283,8 +285,8 @@ namespace EchoLocation.Game
             if (!SegmentsIntersect(mirror, x, edgeFrom, edgeTo)) return;
 
             float rj = Vector2.Distance(mirror, x);
-            const float reflectivity = 1f; // plain room wall, see class-level comment
-            float aj = core.BounceKeep * reflectivity * WaveMath.DistanceFalloff(rj, lifeDistance, core.DistanceFadeStart);
+            float reflectivity = room.WallEdgeReflectivity[edgeIndex];
+            float aj = Interference.MirrorAmplitude(core.BounceKeep, reflectivity, rj, lifeDistance, core.DistanceFadeStart);
             contributions.Add(new Interference.PathContribution(rj, aj));
         }
 
@@ -431,7 +433,15 @@ namespace EchoLocation.Game
             segHashes.Add(hash);
             isSurfaceHit.Add(true);
 
-            float remainingAfterBounce = bounceKeep * (lifeDistance - hit0.distance);
+            float reflectivity = room.ReflectivityAt(hit0.collider, hit0.point);
+            if (!RevealGate.PassesReflectivity(reflectivity))
+            {
+                // A fully (or near-fully) absorbing wall: the wave simply
+                // stops at the touch point, no reflected segment at all.
+                return (points.ToArray(), segHashes.ToArray(), isSurfaceHit.ToArray(), hit0.distance);
+            }
+
+            float remainingAfterBounce = WaveMath.ReflectedBudget(hit0.distance, lifeDistance, bounceKeep, reflectivity) - hit0.distance;
             if (remainingAfterBounce <= 0f)
             {
                 // Bounce happened exactly at (or past, via tolerance) the

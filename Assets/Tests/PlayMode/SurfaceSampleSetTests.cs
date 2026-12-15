@@ -50,5 +50,16 @@ namespace EchoLocation.Tests
             Assert.IsFalse(set.Loops[1].Closed);
             Assert.AreEqual(set.Count, set.Loops[0].Count + set.Loops[1].Count);
         }
+
+        [Test]
+        public void Add_DefaultsReflectivityToOne_UnlessGivenExplicitly()
+        {
+            var set = new SurfaceSampleSet();
+            set.Add(Vector2.zero, Vector2.up, null, 0);
+            set.Add(Vector2.right, Vector2.up, null, 0, 0.4f);
+
+            Assert.AreEqual(1f, set.Reflectivity[0], 1e-6f);
+            Assert.AreEqual(0.4f, set.Reflectivity[1], 1e-6f);
+        }
     }
 }

@@ -141,6 +141,29 @@ namespace EchoLocation.Tests
         }
 
         [Test]
+        public void MirrorAmplitude_AtFullReflectivity_MatchesTheOldHardcodedFormula()
+        {
+            const float bounceKeep = 0.6f, pathLength = 3f, lifeDistance = 10f, fadeStart = 0.5f;
+            float expected = bounceKeep * 1f * WaveMath.DistanceFalloff(pathLength, lifeDistance, fadeStart);
+            float actual = Interference.MirrorAmplitude(bounceKeep, reflectivity: 1f, pathLength, lifeDistance, fadeStart);
+            Assert.AreEqual(expected, actual, 1e-6f);
+        }
+
+        [Test]
+        public void MirrorAmplitude_IsLinearInReflectivity()
+        {
+            float full = Interference.MirrorAmplitude(0.6f, 1f, 3f, 10f, 0.5f);
+            float partial = Interference.MirrorAmplitude(0.6f, 0.4f, 3f, 10f, 0.5f);
+            Assert.AreEqual(0.4f * full, partial, 1e-6f);
+        }
+
+        [Test]
+        public void MirrorAmplitude_AtZeroReflectivity_IsZero()
+        {
+            Assert.AreEqual(0f, Interference.MirrorAmplitude(0.6f, 0f, 3f, 10f, 0.5f), 1e-6f);
+        }
+
+        [Test]
         public void IsConcaveVertex_RoomPolygon_OnlyTheReflexCornerIsNotANotch()
         {
             // D (5,0), index 3, is the room's one reflex vertex (the notch's

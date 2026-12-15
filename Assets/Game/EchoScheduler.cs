@@ -25,6 +25,7 @@ namespace EchoLocation.Game
             public int Bounces;
             public float Outbound;
             public float InterferenceGain;
+            public float Reflectivity;
         }
 
         // One per wall edge, not one per sample: the audio side collapses an
@@ -41,6 +42,7 @@ namespace EchoLocation.Game
             public float Distance;
             public int MaterialId;
             public float InterferenceGain;
+            public float Reflectivity;
         }
 
         private readonly List<Pending> _pending = new List<Pending>();
@@ -90,6 +92,7 @@ namespace EchoLocation.Game
                     Bounces = hit.Bounces,
                     Outbound = hit.Outbound,
                     InterferenceGain = hit.InterferenceGain,
+                    Reflectivity = room.Samples.Reflectivity[hit.SampleIndex],
                 });
             }
 
@@ -100,7 +103,7 @@ namespace EchoLocation.Game
             // silhouette point closest to the origin instead) - not one
             // echo per sample along it.
             AddPolygonEchoCandidates(room.RoomPolygon, ccwInteriorIsLeft: true, materialId: 0,
-                origin, pressTime, lifeDistance, hits);
+                origin, pressTime, lifeDistance, hits, room.WallEdgeReflectivity);
 
             var objectSources = room.ObjectEchoSources;
             for (int s = 0; s < objectSources.Count; s++)
@@ -119,8 +122,15 @@ namespace EchoLocation.Game
             }
         }
 
+        // edgeReflectivity null (object polygons) falls back to the
+        // material table (EchoAudio.ReflectivityOf) - the same table every
+        // object edge already used before this field existed. The room
+        // polygon's own call always passes room.WallEdgeReflectivity, so a
+        // wall edge's audio reflectivity can never disagree with its visual
+        // one (RoomBuilder.ReflectivityAt / WaveSystem).
         private void AddPolygonEchoCandidates(Polygon poly, bool ccwInteriorIsLeft, int materialId,
-            Vector2 origin, float pressTime, float lifeDistance, WaveSystem.SampleHit[] hits)
+            Vector2 origin, float pressTime, float lifeDistance, WaveSystem.SampleHit[] hits,
+            IReadOnlyList<float> edgeReflectivity = null)
         {
             for (int i = 0; i < poly.Count; i++)
             {
@@ -130,6 +140,7 @@ namespace EchoLocation.Game
 
                 var normal = SurfaceSampling.EdgeNormal(poly[i], poly[i + 1], ccwInteriorIsLeft).ToUnity();
                 float returnTime = EchoTiming.ReturnTime(distance, distance, tuning.waveSpeed);
+                float reflectivity = edgeReflectivity != null ? edgeReflectivity[i] : EchoAudio.ReflectivityOf(materialId);
                 _pendingWallEcho.Add(new PendingWallEcho
                 {
                     RevealAt = pressTime + returnTime,
@@ -138,6 +149,7 @@ namespace EchoLocation.Game
                     Distance = distance,
                     MaterialId = materialId,
                     InterferenceGain = NearestInterferenceGain(point, hits),
+                    Reflectivity = reflectivity,
                 });
             }
         }
@@ -164,6 +176,7 @@ namespace EchoLocation.Game
                 Distance = distance,
                 MaterialId = materialId,
                 InterferenceGain = NearestInterferenceGain(point, hits),
+                Reflectivity = EchoAudio.ReflectivityOf(materialId),
             });
         }
 
@@ -238,13 +251,18 @@ namespace EchoLocation.Game
                 if (Physics2D.Raycast(playerPos, dir, probeLength, Layers.SurfacesMask).collider != null) return;
             }
 
+            // A separate gate from PassesInterference below: a fully (or
+            // near-fully) absorbing wall must never reveal at all, no matter
+            // how clean the line of sight is.
+            if (!RevealGate.PassesReflectivity(entry.Reflectivity)) return;
+
             // Option (b): reflections may modulate a reveal a direct path
             // already earned (gated above on facing + line of sight), never
             // create one on their own - a destructive interference node can
             // still suppress this reveal entirely below the configured floor.
             if (!RevealGate.PassesInterference(entry.InterferenceGain, tuning.interferenceRevealFloor)) return;
 
-            surfaceMemory.Reveal(entry.SampleIndex, entry.InterferenceGain);
+            surfaceMemory.Reveal(entry.SampleIndex, entry.InterferenceGain * entry.Reflectivity);
         }
 
         // Audio-only counterpart of TryReveal: same facing/occlusion gates,
@@ -276,7 +294,7 @@ namespace EchoLocation.Game
             // dense per-sample path above only ever schedules Bounces == 0
             // entries too (RevealGate.IsDirectEcho gate in OnVoiceEmitted),
             // so "direct echo" is the only case either path ever represents.
-            echoAudio.TriggerEcho(entry.Point, bounces: 0, toPlayer, entry.MaterialId, entry.InterferenceGain);
+            echoAudio.TriggerEcho(entry.Point, bounces: 0, toPlayer, entry.MaterialId, entry.Reflectivity, entry.InterferenceGain);
         }
     }
 }

@@ -170,6 +170,12 @@ namespace EchoLocation.EditorTools
             var room = roomGo.GetComponent<RoomBuilder>();
             room.tuning = tuning;
             room.seed = 1;
+            // Switches the shipping scene from the prototype heptagon to the
+            // hotel-corridor demo layout (6 rooms, per-edge echo decay) -
+            // playerSpawn must match HotelLayout.Default.PlayerSpawn, the
+            // same point GameBootstrap.Start() drops the player at.
+            room.layout = LayoutKind.HotelCorridor;
+            room.playerSpawn = HotelLayout.Default.PlayerSpawn.ToUnity();
 
             var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
             var player = playerGo.GetComponent<PlayerController>();

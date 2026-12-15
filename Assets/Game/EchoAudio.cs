@@ -24,6 +24,13 @@ namespace EchoLocation.Game
 
         public int EventsPlayed { get; private set; }
 
+        // Table lookup for callers resolving an OBJECT edge's reflectivity
+        // (wall edges now get their real per-edge value from RoomBuilder
+        // instead - index 0 here is only the "no layout value supplied"
+        // fallback, see TriggerEcho's own comment).
+        public static float ReflectivityOf(int materialId) =>
+            MaterialReflectivity[Mathf.Clamp(materialId, 0, MaterialReflectivity.Length - 1)];
+
         public void Awake()
         {
             _clickClip = GenerateClickClip();
@@ -63,10 +70,14 @@ namespace EchoLocation.Game
             _ownVoiceSource.Play();
         }
 
-        public void TriggerEcho(Vector2 position, int bounces, float distance, int materialId, float interferenceGain = 1f)
+        // reflectivity is now always resolved by the caller (the real
+        // per-edge value for a wall, EchoAudio.ReflectivityOf(materialId)
+        // for an object edge) instead of being looked up here purely from
+        // materialId - a wall's audio volume can no longer disagree with
+        // its visual reveal strength.
+        public void TriggerEcho(Vector2 position, int bounces, float distance, int materialId, float reflectivity, float interferenceGain = 1f)
         {
             float life = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-            float reflectivity = MaterialReflectivity[Mathf.Clamp(materialId, 0, MaterialReflectivity.Length - 1)];
             // One shared fadeStart with the visual fade (docs/ECHO-WAVE-LIFECYCLE.md
             // "Заметки": audio used to fade on a different curve than the
             // ring), with a perceptual gamma on top so distant echoes don't
