@@ -1,0 +1,13 @@
+position: Corner C. I make sound and waves go through room. then wall EF is visible(it gets white, some pieces). Should not be like this, from C corner i cant physiscally hear echo from EF wall
+position: wall CD, near D corner, under sumbol 5. after souund and waves wall EF and FG are visible(not correct, echo can't return from there), wall AG should be visible half, bcs my sound doesnt go near G part of wall and come back to me
+
+wall or room-object shoul be visible only if 
+1. sound wave touches it then wave comes back to player. if echo wave doesnt touch player wall or gameobject is not visible 
+2. sound wave come back to player directly. wave shoul touch wall or game-object and reflect to player directly. it shoul be visible if wave touches it then touches player directly.
+3. wave touches one object then touches second object it should disappear
+
+wave shoul be as uninterupted line, full circle of line, uninterupted
+wave should be visible while his whole life, it is getting weaker and tinier and dimmer, but will be visible for whole life
+if one wave is running, second one can't be started, it will have duration between one and next waves
+
+

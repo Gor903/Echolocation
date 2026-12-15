@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Replaces unityLibrary's manifest rather than merging into it, so the
+  launcher activity below must be declared here - without it the app
+  installs with no icon and no way to start. ReleaseTool.Verify fails the
+  release build when this file is missing, because its absence silently
+  restores the permissions removed below.
+
+  Activity class, lib name and theme were read out of the actual generated
+  Gradle project (Library/Bee/Android/.../unityLibrary/src/main/AndroidManifest.xml)
+  for this exact Unity 6000.6.4f1 + GameActivity configuration, not guessed.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Unity adds these itself even though Echolocation never opens a
+         socket - a free, offline, no-ads, no-IAP game per DECISIONS.md. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+
+    <application android:extractNativeLibs="false">
+        <activity android:name="com.unity3d.player.UnityPlayerGameActivity"
+                  android:theme="@style/BaseUnityGameActivityTheme"
+                  android:screenOrientation="landscape"
+                  android:launchMode="singleTask"
+                  android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density"
+                  android:hardwareAccelerated="false"
+                  android:resizeableActivity="false"
+                  android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="unityplayer.UnityActivity" android:value="true" />
+            <meta-data android:name="android.app.lib_name" android:value="game" />
+        </activity>
+    </application>
+</manifest>

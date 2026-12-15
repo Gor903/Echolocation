@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 105cb1f1d137a1591946424b8694ca9d, type: 3}
+  m_Name: Tuning
+  m_EditorClassIdentifier: EchoLocation.Game::EchoLocation.Game.TuningAsset
+  waveSpeed: 5
+  rayCount: 480
+  ringCount: 4
+  ringStrengths:
+  - 1
+  - 0.6
+  - 0.35
+  - 0.18
+  ringSpacingPx: 7
+  lineWidthPx: 1.5
+  lifeSeconds: 1.5
+  bounceKeep: 0.6
+  maxDrawnBounces: 1
+  holdSeconds: 4
+  fadeSeconds: 3
+  voiceCooldown: 0.5
+  moveSpeed: 2.2
+  playerRadius: 0.3
+  objectCountMin: 5
+  objectCountMax: 8
+  sampleSpacing: 0.25
+  maxSegment: 1.5
+  bisectSteps: 6
+  maxExtraRays: 3000
+  maxConcurrentWaves: 1
+  audioVoiceCap: 24
+  maxLineCastsPerFrame: 64
+  distanceFadeStart: 0
+  interferenceWavelength: 1
+  interferenceDepth: 1
+  interferenceRadius: 2
+  interferenceRevealFloor: 0.35
+  interferenceMinGain: 0
+  interferenceMaxGain: 1.8
+  audioFadeGamma: 0.5
+  rulerMinorIntervalWorld: 1
+  rulerMajorEvery: 5
+  rulerMinorTickLengthPx: 6
+  rulerMajorTickLengthPx: 14
+  rulerDigitSizePx: 16
