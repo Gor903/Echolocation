@@ -38,6 +38,14 @@ namespace EchoLocation.Tests
         {
             _tuning.useGpuSurfaceMemory = _originalFlag;
             ClockDriver.EchoClock.Manual = false;
+            // This fixture sorts immediately before ReflectivityRevealTests,
+            // which builds its own room straight into the active scene rather
+            // than loading one - so the Gameplay scene loaded above would
+            // leave a second set of wall colliders for its raycasts to hit.
+            foreach (var go in SceneManager.GetActiveScene().GetRootGameObjects())
+            {
+                Object.Destroy(go);
+            }
             yield return null;
         }
 
