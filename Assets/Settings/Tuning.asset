@@ -60,3 +60,5 @@ MonoBehaviour:
   revealChunkMeters: 0.5
   trailFloor: 0.12
   pillarSegmentCount: 16
+  useGpuWaveRenderer: 0
+  mirrorStrengthScale: 0.5
