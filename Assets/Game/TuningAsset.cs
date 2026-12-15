@@ -69,6 +69,24 @@ namespace EchoLocation.Game
         public int revealGradientSteps = 8;
         public float revealGradientDecay = 4.5f;
 
+        // Stage 2 (SurfaceMemoryGpu, side-by-side with SurfaceMemory - D1):
+        // default false keeps the game byte-for-byte identical until a
+        // human confirms the two renderers' screenshots match.
+        public bool useGpuSurfaceMemory = false;
+        // Longest a single reveal-strip chunk may be, in world metres - the
+        // mesh is rebuilt once per press, never per frame, so this only
+        // bounds how curved a long wall's lit stretch can look.
+        public float revealChunkMeters = 0.5f;
+        // Flat brightness the trail (slot 4, SurfaceTrail.mat) renders a
+        // long-forgotten stretch at, instead of fading all the way to 0 -
+        // "the wall is still there" even once its own hold+fade has lapsed.
+        public float trailFloor = 0.12f;
+        // Sides in the regular polygon RoomSegmentsFactory stands the
+        // pillar's circle in for (RoomSegments.Ngon) - reserved for Stage 2's
+        // own consumers; RoomSegmentsFactory.From's own default (16) already
+        // matches this value.
+        public int pillarSegmentCount = 16;
+
         public TuningData ToCore() => new TuningData
         {
             WaveSpeed = waveSpeed,

@@ -12,6 +12,7 @@ namespace EchoLocation.Game
         public WaveRenderer waveRenderer;
         public EchoScheduler scheduler;
         public SurfaceMemory surfaceMemory;
+        public SurfaceMemoryGpu surfaceMemoryGpu;
         public EchoAudio echoAudio;
         public PlayerController player;
         public CameraRig cameraRig;
@@ -21,7 +22,18 @@ namespace EchoLocation.Game
         public void Start()
         {
             room.Build();
-            surfaceMemory.Initialize();
+
+            // D1: side-by-side, picked by one bool. EchoScheduler still
+            // unconditionally drives surfaceMemory.Reveal() directly (its
+            // own gating rewrite is Stage 4, not this stage), so surfaceMemory
+            // is always initialized - disabling it here only stops its own
+            // LateUpdate from ever rebuilding (so nothing it holds is ever
+            // drawn) while useGpu's visible result is SurfaceMemoryGpu alone.
+            bool useGpu = tuning.useGpuSurfaceMemory;
+            surfaceMemory.enabled = !useGpu;
+            surfaceMemoryGpu.enabled = useGpu;
+            if (useGpu) surfaceMemoryGpu.Initialize();
+            else surfaceMemory.Initialize();
 
             // IInputSource is an interface, so Unity can't serialize an
             // assignment to PlayerController.InputSource made at scene-build
@@ -39,6 +51,7 @@ namespace EchoLocation.Game
             {
                 echoAudio.PlayOwnVoice();
                 waveSystem.EmitVoice(player.transform.position);
+                if (useGpu) surfaceMemoryGpu.Press(player.transform.position, ClockDriver.EchoClock.Now);
             };
         }
 

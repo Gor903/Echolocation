@@ -16,6 +16,19 @@ namespace EchoLocation.Game
         // index 0 = wall; 1..5 = Box, Table, Pillar, Chair, Shelf (RoomBuilder's enum order).
         private static readonly float[] MaterialReflectivity = { 1.0f, 0.8f, 0.7f, 0.9f, 0.5f, 0.6f };
         private static readonly float[] MaterialPitch = { 1.0f, 0.9f, 0.95f, 1.15f, 1.3f, 1.05f };
+        // Same index convention - index 0 is never actually drawn with this
+        // colour (SurfaceMemoryGpu uses tuning.revealColor for a wall edge
+        // instead, see RoomSegmentsFactory's MaterialId 0), kept here only
+        // so the table stays index-aligned with the other two.
+        private static readonly Color[] MaterialColor =
+        {
+            new Color(0.25f, 0.85f, 0.95f, 1f),
+            new Color(0.95f, 0.55f, 0.25f, 1f),
+            new Color(0.80f, 0.70f, 0.30f, 1f),
+            new Color(0.60f, 0.60f, 0.65f, 1f),
+            new Color(0.55f, 0.35f, 0.85f, 1f),
+            new Color(0.35f, 0.75f, 0.45f, 1f),
+        };
 
         private AudioSource[] _pool;
         private AudioLowPassFilter[] _lowPass;
@@ -30,6 +43,12 @@ namespace EchoLocation.Game
         // fallback, see TriggerEcho's own comment).
         public static float ReflectivityOf(int materialId) =>
             MaterialReflectivity[Mathf.Clamp(materialId, 0, MaterialReflectivity.Length - 1)];
+
+        // SurfaceMemoryGpu's per-material hue for an object edge (a wall
+        // edge, materialId 0, uses tuning.revealColor instead - see the
+        // mesh COLOR channel comment on SurfaceMemoryGpu.ColorFor).
+        public static Color ColorOf(int materialId) =>
+            MaterialColor[Mathf.Clamp(materialId, 0, MaterialColor.Length - 1)];
 
         public void Awake()
         {
