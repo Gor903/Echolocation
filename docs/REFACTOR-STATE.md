@@ -16,12 +16,35 @@ Stages 1, 2 and 3 are all merged into `feature/visibility-polygon-refactor`.
 | 1 — visibility polygon | **Green.** Exact sweep in `Core/`, engine-free, 24 new tests. |
 | 2 — GPU wall reveal | **Green.** Shader + two materials + `SurfaceMemoryGpu` + `MemoryCurve`. Visual approved. |
 | 3 — GPU wave rings | **Green.** Shader + material + `WaveRendererGpu` + mirror fans. Visual approved. |
-| 4 — scheduler + audio | Not started. Depends on stage 2. |
+| 4 — scheduler + audio | **Green.** Visibility-polygon gating, two light queues, 16-voice pool, baked click variants. |
 | 5 — levels as data | Not started. |
 | 6 — deletions + docs | Not started. |
 
-Merged tree: **EditMode 216/216**, console clean, both GPU components wired into the
-regenerated scenes.
+Tree: **EditMode 216/216, PlayMode 76/76**, console clean, all GPU components wired into
+the regenerated scenes. Verified independently, not taken from an agent's report.
+
+### Stage 4 — what landed
+`EchoScheduler` gains a gated path behind `useVisibilityGating`: reveal chunks and audio
+events in two light queues, the player's visibility polygon recomputed only when they move
+more than `playerMoveEpsilon` (0.1 m), and the returning echo tested against that polygon.
+**No `Physics2D.Raycast` in the gated path at all** — `Scheduler_IssuesNoPhysics2DRaycast_DuringAFullVoiceCycle`
+asserts zero line casts across a whole voice cycle, which is «без физики в Update» made
+checkable. The two remaining raycasts live in `TryReveal`/`TryPlayWallEcho`, the legacy
+path D1 keeps until stage 6.
+
+Audio: pool 24 -> **16** voices, `AudioLowPassFilter` replaced by 4 clips pre-filtered at
+18000 / 8000 / 3000 / 900 Hz chosen by `EchoAudioMath.ClipVariant`. The 16-voice cap is
+the one audible change of the stage.
+
+Two judgement calls the implementer made and reported, both correct:
+- It **declined** plan §6 step 2's instruction to rewrite `RevealGatingTests.cs` per the §8
+  table, because that table deletes a test whose feature (interference) D1 keeps alive
+  until stage 6. The plan contradicts itself there; the file was left as the guard on the
+  still-shipping path and the equivalent contracts were covered in the new
+  `EchoSchedulerVisibilityTests.cs`.
+- It flagged that, with the flags on, `Occlusion_IsNotExemptedByASharedCollider` and
+  `BouncedOnlyTouches_NeverReveal` pass **vacuously** — `SurfaceMemory` stays all-Forgotten
+  so "nothing is lit" is trivially true. Those two need real assertions during stage 6.
 
 Both flags (`useGpuSurfaceMemory`, `useGpuWaveRenderer`) are still **0**, so the game
 behaves exactly as before. Turning them on is blocked on one thing, described under
@@ -134,7 +157,7 @@ regenerate the same code-built `.unity` scenes is meaningless textually — rege
 
 ## What to do next
 
-1. Move the `StateOf(sampleIndex)` -> `StateAt(worldPoint)` test rewrites out of stage 6
+1. Move the `StateOf(sampleIndex)` -> `StateAt(worldPoint)` test rewrites out of stage 6 (now ~11 tests with all four flags on)
    and do them now (~26 tests, about an hour). Until then neither flag can be turned on.
 2. Turn both flags on, re-run both suites, re-capture `docs/refactor-compare/`.
 3. Decide on `docs/stage1-fix3-WIP.patch` — correctness up, speed down (see above).
