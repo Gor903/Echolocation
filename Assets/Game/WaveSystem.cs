@@ -226,7 +226,9 @@ namespace EchoLocation.Game
         // Stage 3's per-press pass: only Visibility.Compute (Stage 1) and
         // geometry already on RoomSegments - no raycasts, independent of
         // the ray-fan cast above it sits beside.
-        private const int MaxMirrorFansPerPress = 8;
+        // Set to 0 at the user's request: mirror-source reflection rings,
+        // even a single one, read as an extra wave rather than an echo.
+        private const int MaxMirrorFansPerPress = 0;
 
         private VisibilityWave BuildVisibilityWave(Vector2 origin, TuningData core, float lifeDistance)
         {

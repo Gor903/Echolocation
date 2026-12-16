@@ -81,6 +81,10 @@ namespace EchoLocation.Game
         // long-forgotten stretch at, instead of fading all the way to 0 -
         // "the wall is still there" even once its own hold+fade has lapsed.
         public float trailFloor = 0.12f;
+        // How long the trail holds at trailFloor before fading to 0,
+        // counted from the moment the live hold+fade cycle ends - set at
+        // the user's request so an old memory doesn't linger forever.
+        public float trailFadeSeconds = 15f;
         // Sides in the regular polygon RoomSegmentsFactory stands the
         // pillar's circle in for (RoomSegments.Ngon) - reserved for Stage 2's
         // own consumers; RoomSegmentsFactory.From's own default (16) already

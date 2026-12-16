@@ -44,6 +44,7 @@ Shader "EchoLocation/SurfaceReveal"
             float _WorldPerPixel;
             float _GradientDecay;
             float _TrailFloor;
+            float _TrailFadeSeconds;
 
             struct appdata
             {
@@ -86,7 +87,9 @@ Shader "EchoLocation/SurfaceReveal"
                 float age = _EchoTime - revealTime;
                 clip(age);
                 float m = (age <= _HoldSeconds) ? 1 : saturate(1 - (age - _HoldSeconds) / _FadeSeconds);
-                m = lerp(m, _TrailFloor, _TrailMode);
+                float trailAge = age - (_HoldSeconds + _FadeSeconds);
+                float trailFade = saturate(1 - trailAge / max(_TrailFadeSeconds, 0.001));
+                m = lerp(m, _TrailFloor * trailFade, _TrailMode);
                 float crossFalloff = exp(-_GradientDecay * i.crossT) * step(i.crossT, 0.999);
                 float a = i.color.a * i.refl * m * crossFalloff;
                 clip(a - 0.002);
