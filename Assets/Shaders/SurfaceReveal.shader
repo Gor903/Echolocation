@@ -1,0 +1,98 @@
+// Stage 2's SurfaceMemoryGpu strip (Assets/Game/SurfaceMemoryGpu.cs): the
+// echo's own hard reach cutoff (D5) and hold/fade curve (MemoryCurve), both
+// evaluated per fragment instead of per CPU-side sample point. _TrailMode=0
+// is the live, 4-slot reveal ring; _TrailMode=1 (SurfaceTrail.mat, same
+// shader) renders the persistent, flat-brightness trail from the same mesh
+// layout. BlendOp Max keeps overlapping strips from one press reading
+// brighter than a single one (see the architect plan's risk table).
+Shader "EchoLocation/SurfaceReveal"
+{
+    Properties
+    {
+        _TrailMode ("Trail Mode (0 = live, 1 = trail)", Float) = 0
+    }
+
+    SubShader
+    {
+        Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
+        Cull Off
+        ZWrite Off
+        Lighting Off
+        Fog { Mode Off }
+        BlendOp Max
+        Blend One One
+
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+
+            float _TrailMode;
+
+            // Set once per frame by SurfaceMemoryGpu.Update() via
+            // Shader.SetGlobalFloat - not material properties, so every
+            // slot (live ring + trail) reads the same frame's values.
+            float _EchoTime;
+            float _WaveSpeed;
+            float _LifeDistance;
+            float _BounceKeep;
+            float _HoldSeconds;
+            float _FadeSeconds;
+            float _StripeWidthPx;
+            float _WorldPerPixel;
+            float _GradientDecay;
+            float _TrailFloor;
+
+            struct appdata
+            {
+                float4 vertex : POSITION;
+                float4 color : COLOR;
+                float4 uv0 : TEXCOORD0;
+                float4 uv1 : TEXCOORD1;
+            };
+
+            struct v2f
+            {
+                float4 clipPos : SV_POSITION;
+                float4 color : TEXCOORD0;
+                float2 wallPos : TEXCOORD1;
+                float2 src : TEXCOORD2;
+                float tPress : TEXCOORD3;
+                float refl : TEXCOORD4;
+                float crossT : TEXCOORD5;
+            };
+
+            v2f vert(appdata v)
+            {
+                v2f o;
+                float2 world = v.vertex.xy + v.uv0.zw * (_StripeWidthPx * _WorldPerPixel * v.uv0.x);
+                o.clipPos = UnityObjectToClipPos(float4(world, 0, 1));
+                o.wallPos = v.vertex.xy;
+                o.src = v.uv1.xy;
+                o.tPress = v.uv1.z;
+                o.refl = v.uv1.w;
+                o.crossT = v.uv0.x;
+                o.color = v.color;
+                return o;
+            }
+
+            fixed4 frag(v2f i) : SV_Target
+            {
+                float d = distance(i.wallPos, i.src);
+                clip(_LifeDistance * _BounceKeep / (1 + _BounceKeep) - d);
+                float revealTime = i.tPress + 2 * d / _WaveSpeed;
+                float age = _EchoTime - revealTime;
+                clip(age);
+                float m = (age <= _HoldSeconds) ? 1 : saturate(1 - (age - _HoldSeconds) / _FadeSeconds);
+                m = lerp(m, _TrailFloor, _TrailMode);
+                float crossFalloff = exp(-_GradientDecay * i.crossT) * step(i.crossT, 0.999);
+                float a = i.color.a * i.refl * m * crossFalloff;
+                clip(a - 0.002);
+                return fixed4(i.color.rgb * a, a);
+            }
+            ENDCG
+        }
+    }
+}

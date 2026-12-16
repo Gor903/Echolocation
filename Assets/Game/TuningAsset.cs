@@ -30,7 +30,7 @@ namespace EchoLocation.Game
         public int bisectSteps = 6;
         public int maxExtraRays = 2000;
         public int maxConcurrentWaves = 1;
-        public int audioVoiceCap = 24;
+        public int audioVoiceCap = 16;
         public int maxLineCastsPerFrame = 64;
         public float distanceFadeStart = 0f;
 
@@ -68,6 +68,52 @@ namespace EchoLocation.Game
         public Color revealColor = new Color(0.25f, 0.85f, 0.95f, 1f);
         public int revealGradientSteps = 8;
         public float revealGradientDecay = 4.5f;
+
+        // Stage 2 (SurfaceMemoryGpu, side-by-side with SurfaceMemory - D1):
+        // default false keeps the game byte-for-byte identical until a
+        // human confirms the two renderers' screenshots match.
+        public bool useGpuSurfaceMemory = false;
+        // Longest a single reveal-strip chunk may be, in world metres - the
+        // mesh is rebuilt once per press, never per frame, so this only
+        // bounds how curved a long wall's lit stretch can look.
+        public float revealChunkMeters = 0.5f;
+        // Flat brightness the trail (slot 4, SurfaceTrail.mat) renders a
+        // long-forgotten stretch at, instead of fading all the way to 0 -
+        // "the wall is still there" even once its own hold+fade has lapsed.
+        public float trailFloor = 0.12f;
+        // Sides in the regular polygon RoomSegmentsFactory stands the
+        // pillar's circle in for (RoomSegments.Ngon) - reserved for Stage 2's
+        // own consumers; RoomSegmentsFactory.From's own default (16) already
+        // matches this value.
+        public int pillarSegmentCount = 16;
+        // Stage 3 (visibility-polygon refactor, D1): side-by-side with the
+        // ray-fan WaveRenderer, picked by GameBootstrap. Default false - the
+        // game is byte-for-byte unchanged until this flips. Not mirrored
+        // into Core.TuningData: only Game-layer code (WaveSystem,
+        // WaveRendererGpu) reads it.
+        public bool useGpuWaveRenderer = false;
+
+        // Extra attenuation on a reflected wave's ring fan, on top of
+        // bounceKeep * reflectivity - mirror rings read as visually
+        // secondary to the direct wave, not just dimmer by the same amount
+        // reflectivity already implies.
+        public float mirrorStrengthScale = 0.5f;
+
+        // Stage 4 (visibility-polygon refactor, D1): side-by-side with the
+        // raycast/FacesPlayer gating EchoScheduler still carries - default
+        // false, the game is byte-for-byte unchanged until this flips. Not
+        // mirrored into Core.TuningData: only Game-layer code (EchoScheduler)
+        // reads it.
+        public bool useVisibilityGating = false;
+        // How far the player must move before EchoScheduler recomputes its
+        // own visibility polygon for the gated RevealAt check - recomputing
+        // every frame regardless of movement would repeat Visibility.Compute's
+        // own cost for nothing.
+        public float playerMoveEpsilon = 0.1f;
+        // Number of pre-filtered click-clip variants EchoAudio bakes in
+        // Awake() (one-pole low-pass at a fixed cutoff each), selected per
+        // echo by EchoAudioMath.ClipVariant instead of a live AudioLowPassFilter.
+        public int clipVariantCount = 4;
 
         public TuningData ToCore() => new TuningData
         {

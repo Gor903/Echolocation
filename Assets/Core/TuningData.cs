@@ -59,7 +59,7 @@ namespace EchoLocation.Core
             BisectSteps = 8,
             MaxExtraRays = 3000,
             MaxConcurrentWaves = 1,
-            AudioVoiceCap = 24,
+            AudioVoiceCap = 16,
             MaxLineCastsPerFrame = 64,
             DistanceFadeStart = 0f,
             InterferenceWavelength = 1.0f,

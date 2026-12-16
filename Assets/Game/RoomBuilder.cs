@@ -93,6 +93,10 @@ namespace EchoLocation.Game
         // never disagree about a given wall's reflectivity.
         public IReadOnlyList<float> WallEdgeReflectivity { get; private set; }
         public SurfaceSampleSet Samples { get; private set; }
+        // Flat, engine-free occluder list for Visibility.Compute - filled at
+        // the end of Build(), once the room polygon and every object are in
+        // place (RoomSegmentsFactory.cs).
+        public RoomSegments Segments { get; private set; }
         public List<GameObject> SpawnedObjects { get; } = new List<GameObject>();
         public List<EchoEdgeSource> ObjectEchoSources { get; } = new List<EchoEdgeSource>();
         public float Width { get; private set; }
@@ -159,6 +163,7 @@ namespace EchoLocation.Game
 
             BuildWalls(roomPoints, edgeReflectivity);
             if (spawnObjects) BuildObjects();
+            Segments = RoomSegmentsFactory.From(this);
         }
 
         private static float[] UniformReflectivity(int count)

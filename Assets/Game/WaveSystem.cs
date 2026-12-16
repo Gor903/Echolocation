@@ -40,6 +40,57 @@ namespace EchoLocation.Game
         public readonly List<WaveData> ActiveWaves = new List<WaveData>();
         public int LastCastRayCount { get; private set; }
 
+        // Stage 3 (useGpuWaveRenderer): one mirror image of a press's
+        // origin, reflected across a visible-and-reflective wall segment -
+        // visual only (D5/the plan's own design decision): a reflected ray
+        // never reveals a surface, it only draws a second ring fan. Fan is
+        // the mirror source's own visibility polygon, clipped to the
+        // angular window the real segment interval subtends from it.
+        public readonly struct MirrorWave
+        {
+            public readonly int SegmentId;
+            public readonly Vec2 Source;
+            public readonly Vec2[] Fan;
+            public readonly float StrengthScale;
+
+            public MirrorWave(int segmentId, Vec2 source, Vec2[] fan, float strengthScale)
+            {
+                SegmentId = segmentId;
+                Source = source;
+                Fan = fan;
+                StrengthScale = strengthScale;
+            }
+        }
+
+        // One voice press' worth of GPU-wave data: the direct visibility
+        // fan plus every mirror fan it spawned. WaveRendererGpu reads this
+        // list and never recomputes geometry itself.
+        public readonly struct VisibilityWave
+        {
+            public readonly float StartTime;
+            public readonly Vec2 Origin;
+            public readonly Vec2[] Fan;
+            public readonly VisibleInterval[] Intervals;
+            public readonly MirrorWave[] Mirrors;
+
+            public VisibilityWave(float startTime, Vec2 origin, Vec2[] fan, VisibleInterval[] intervals, MirrorWave[] mirrors)
+            {
+                StartTime = startTime;
+                Origin = origin;
+                Fan = fan;
+                Intervals = intervals;
+                Mirrors = mirrors;
+            }
+        }
+
+        public readonly List<VisibilityWave> ActiveVisibilityWaves = new List<VisibilityWave>();
+        // Bumped exactly once per press that builds a VisibilityWave -
+        // WaveRendererGpu rebuilds its mesh only when this changes, never
+        // once per frame (maxConcurrentWaves keeps ActiveVisibilityWaves'
+        // own Count from changing across presses, so Count alone can't be
+        // used as the "something changed" signal).
+        public int VisibilityWaveVersion { get; private set; }
+
         public readonly struct SampleHit
         {
             public readonly int SampleIndex;
@@ -158,7 +209,149 @@ namespace EchoLocation.Game
             }
             ActiveWaves.Add(new WaveData(ClockDriver.EchoClock.Now, paths.ToArray(), order.ToArray(), visualLifeDistance));
 
+            if (tuning.useGpuWaveRenderer)
+            {
+                var visibilityWave = BuildVisibilityWave(origin, core, lifeDistance);
+                if (ActiveVisibilityWaves.Count >= core.MaxConcurrentWaves)
+                {
+                    ActiveVisibilityWaves.RemoveAt(0);
+                }
+                ActiveVisibilityWaves.Add(visibilityWave);
+                VisibilityWaveVersion++;
+            }
+
             OnVoiceEmitted?.Invoke(origin, reduction);
+        }
+
+        // Stage 3's per-press pass: only Visibility.Compute (Stage 1) and
+        // geometry already on RoomSegments - no raycasts, independent of
+        // the ray-fan cast above it sits beside.
+        private const int MaxMirrorFansPerPress = 8;
+
+        private VisibilityWave BuildVisibilityWave(Vector2 origin, TuningData core, float lifeDistance)
+        {
+            var intervals = new List<VisibleInterval>();
+            var poly = Visibility.Compute(origin.ToCore(), room.Segments, lifeDistance, intervals);
+            var mirrors = BuildMirrorWaves(poly.Origin, intervals, core, lifeDistance);
+            return new VisibilityWave(ClockDriver.EchoClock.Now, poly.Origin, poly.Vertices, intervals.ToArray(), mirrors);
+        }
+
+        // Picks at most MaxMirrorFansPerPress visible-and-reflective
+        // intervals (largest reflectivity * visible length first - the
+        // plan's own fill-rate cap), mirrors the press origin across each
+        // one's line, and clips that mirror's own visibility polygon down
+        // to the angular window the real interval subtends from it. Visual
+        // only: a MirrorWave never reveals anything (D5/the plan's reveal
+        // decision) - it exists purely for WaveRendererGpu to draw a second
+        // ring fan off a reflective wall.
+        private MirrorWave[] BuildMirrorWaves(Vec2 origin, List<VisibleInterval> intervals, TuningData core, float lifeDistance)
+        {
+            var candidates = new List<VisibleInterval>();
+            foreach (var iv in intervals)
+            {
+                var seg = room.Segments.All[iv.SegmentId];
+                if (RevealGate.PassesReflectivity(seg.Reflectivity)) candidates.Add(iv);
+            }
+
+            candidates.Sort((a, b) => MirrorScore(room.Segments.All[b.SegmentId], b).CompareTo(MirrorScore(room.Segments.All[a.SegmentId], a)));
+
+            int count = Mathf.Min(MaxMirrorFansPerPress, candidates.Count);
+            var mirrors = new List<MirrorWave>(count);
+            var mirrorScratch = new List<VisibleInterval>();
+
+            for (int i = 0; i < count; i++)
+            {
+                var iv = candidates[i];
+                var seg = room.Segments.All[iv.SegmentId];
+                var mirrorSource = Interference.MirrorSource(origin, seg.A, seg.Normal);
+
+                float remainingBudget = core.BounceKeep * seg.Reflectivity * (lifeDistance - iv.D0);
+                if (remainingBudget <= 0f) continue;
+
+                var mirrorPoly = Visibility.Compute(mirrorSource, room.Segments, remainingBudget, mirrorScratch);
+                if (mirrorPoly.Vertices.Length < 3) continue;
+
+                var p0 = seg.PointAt(iv.T0);
+                var p1 = seg.PointAt(iv.T1);
+                float thetaA = (p0 - mirrorPoly.Origin).Angle();
+                float thetaB = (p1 - mirrorPoly.Origin).Angle();
+                var fan = ClipFanToAngularWindow(mirrorPoly, thetaA, thetaB);
+                if (fan.Length < 2) continue;
+
+                float strengthScale = core.BounceKeep * seg.Reflectivity * tuning.mirrorStrengthScale;
+                mirrors.Add(new MirrorWave(iv.SegmentId, mirrorPoly.Origin, fan, strengthScale));
+            }
+
+            return mirrors.ToArray();
+        }
+
+        private static float MirrorScore(Segment seg, VisibleInterval iv) => seg.Reflectivity * (iv.T1 - iv.T0) * seg.Length;
+
+        // theta is normalized into poly.Angles' own (arbitrary-seam, ~2*pi
+        // wide) window before the lookup - same technique Visibility.
+        // IsVisible uses, duplicated here rather than exposed from Core,
+        // since WaveSystem is the only Game-layer caller that needs it.
+        private static Vec2[] ClipFanToAngularWindow(VisibilityPolygon poly, float thetaA, float thetaB)
+        {
+            int n = poly.Vertices.Length;
+            if (n < 3) return System.Array.Empty<Vec2>();
+
+            float baseAngle = poly.Angles[0];
+            float lo = baseAngle + NormalizeUpward(thetaA - baseAngle);
+            float hi = baseAngle + NormalizeUpward(thetaB - baseAngle);
+            if (hi < lo)
+            {
+                (lo, hi) = (hi, lo);
+            }
+
+            int iLo = FindWedge(poly.Angles, lo);
+            int iHi = FindWedge(poly.Angles, hi);
+
+            var result = new List<Vec2>();
+            result.Add(RaySegmentPoint(poly.Origin, lo, poly.Vertices[iLo], poly.Vertices[(iLo + 1) % n]));
+
+            int idx = (iLo + 1) % n;
+            int guard = 0;
+            while (idx != (iHi + 1) % n && guard <= n)
+            {
+                result.Add(poly.Vertices[idx]);
+                idx = (idx + 1) % n;
+                guard++;
+            }
+            result.Add(RaySegmentPoint(poly.Origin, hi, poly.Vertices[iHi], poly.Vertices[(iHi + 1) % n]));
+
+            return result.ToArray();
+        }
+
+        private static float NormalizeUpward(float a)
+        {
+            a %= 2f * Mathf.PI;
+            if (a < 0f) a += 2f * Mathf.PI;
+            return a;
+        }
+
+        private static int FindWedge(float[] angles, float theta)
+        {
+            int n = angles.Length;
+            if (theta < angles[0] || theta >= angles[n - 1]) return n - 1;
+            int lo = 0, hi = n - 1;
+            while (lo + 1 < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (angles[mid] <= theta) lo = mid; else hi = mid;
+            }
+            return lo;
+        }
+
+        private static Vec2 RaySegmentPoint(Vec2 origin, float theta, Vec2 a, Vec2 b)
+        {
+            var dir = Vec2.FromAngle(theta);
+            var e = b - a;
+            var w = a - origin;
+            float denom = Vec2.Cross(dir, e);
+            if (Mathf.Abs(denom) < 1e-9f) return a;
+            float s = Vec2.Cross(w, e) / denom;
+            return origin + dir * s;
         }
 
         // Snaps every real surface-hit point onto the nearest room sample
@@ -301,7 +494,21 @@ namespace EchoLocation.Game
 
         private static float Cross(Vector2 a, Vector2 b, Vector2 c) => (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
 
-        public void Update() => PruneExpired();
+        public void Update()
+        {
+            PruneExpired();
+            if (tuning.useGpuWaveRenderer) PruneExpiredVisibilityWaves();
+        }
+
+        private void PruneExpiredVisibilityWaves()
+        {
+            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+            for (int i = ActiveVisibilityWaves.Count - 1; i >= 0; i--)
+            {
+                float travelled = (ClockDriver.EchoClock.Now - ActiveVisibilityWaves[i].StartTime) * tuning.waveSpeed;
+                if (travelled > lifeDistance) ActiveVisibilityWaves.RemoveAt(i);
+            }
+        }
 
         // findings.txt rule 6: the voice press is blocked until the
         // currently running wave has fully left the screen (its trailing

@@ -1,0 +1,198 @@
+diff --git a/Assets/Core/Visibility.cs b/Assets/Core/Visibility.cs
+index f1713ea..a54c3b1 100644
+--- a/Assets/Core/Visibility.cs
++++ b/Assets/Core/Visibility.cs
+@@ -52,6 +52,7 @@ namespace EchoLocation.Core
+         private const float AngleSlack = 1e-6f; // must stay well below AngleEpsilon or a perturbed "just past the corner" event ties back into the span it was meant to leave
+ 
+         public static int LastSegmentTestCount { get; private set; }
++        public static List<string> DebugTrace; // TEMP diagnostic, removed before commit
+ 
+         public static VisibilityPolygon Compute(Vec2 origin, RoomSegments segments, float maxRadius, List<VisibleInterval> intervals)
+         {
+@@ -245,21 +246,38 @@ namespace EchoLocation.Core
+                 float bestDist = maxRadius;
+                 Vec2 bestPoint = o + dir * maxRadius;
+ 
++                // Scan every active segment rather than trusting the sort
++                // and stopping at the first hit: the active set's own order
++                // is only ever established by a comparator probe nudged a
++                // tiny angle off some OTHER transition's own boundary, which
++                // can land outside a DIFFERENT active segment's true extent
++                // whenever two unrelated segments' boundaries happen to sit
++                // within that nudge of each other (ordinary scene
++                // coincidence, not just a shared vertex) - silently baking
++                // in a wrong relative order for the rest of their overlap
++                // (verified: a corridor wall and a side room's far wall
++                // landing 0.0007 rad apart from one player position, which
++                // then mis-reported BOTH of them). Membership in `active` is
++                // still governed by the precomputed, exact spanLo/spanWidth
++                // (unaffected by any such tie), so scanning all of it and
++                // keeping the true minimum is always correct regardless of
++                // how the set happens to be ordered - `active` stays small
++                // by construction, so this is not the O(n) scan the active
++                // set exists to avoid.
+                 foreach (int segId in active)
+                 {
+-                    if (RayHit(o, dir, all[segId], out float dist, out _))
++                    if (RayHit(o, dir, all[segId], out float dist, out _) && dist < bestDist)
+                     {
+-                        if (dist < bestDist)
+-                        {
+-                            bestDist = dist;
+-                            bestSeg = segId;
+-                            bestPoint = o + dir * dist;
+-                        }
+-                        break; // active is nearest-first and segments never cross - the first hit is the closest
++                        bestDist = dist;
++                        bestSeg = segId;
++                        bestPoint = o + dir * dist;
+                     }
+-                    // else: this segment's own span just barely excludes this exact probe - try the next nearest
++                    // else: this segment's own span just barely excludes this exact probe, or it is genuinely farther
+                 }
+ 
++                if (DebugTrace != null)
++                    DebugTrace.Add($"e={e} theta={theta:F6} exact={eventExact[e]:F6} active=[{string.Join(",", active)}] -> bestSeg={bestSeg} bestDist={bestDist:F4} pt=({bestPoint.X:F4},{bestPoint.Y:F4})");
++
+                 hitPoints[e] = bestPoint;
+                 hitSegment[e] = bestSeg;
+             }
+@@ -314,9 +332,21 @@ namespace EchoLocation.Core
+ 
+                 // A genuine occluder transition - re-cast at the exact,
+                 // unperturbed boundary angle rather than trusting whatever
+-                // the perturbed probe ray happened to hit.
++                // the perturbed probe ray happened to hit. Cast at
++                // outsideAngle (the occluder's own transition, just
++                // confirmed above to genuinely fall within segId's span),
++                // not eventExact[boundaryIdx] - when another segment's own
++                // perturbed sub-event happens to land within AngleEpsilon of
++                // this one (ordinary scene coincidence, not a shared
++                // vertex), boundaryIdx's slot in eventExact can silently
++                // belong to that OTHER segment instead, aiming the recast at
++                // an angle outside segId's own geometry entirely, which then
++                // misses and falls through to the wrong lowEndT/highEndT
++                // (verified: a corridor wall two doors down from the one
++                // that actually occludes it, 0.0007 rad away, reported as a
++                // bogus full-length interval).
+                 var seg = all[segId];
+-                var dir = Vec2.FromAngle(eventExact[boundaryIdx]);
++                var dir = Vec2.FromAngle(outsideAngle);
+                 if (RayHit(o, dir, seg, out _, out float t))
+                 {
+                     return t;
+@@ -327,6 +357,31 @@ namespace EchoLocation.Core
+             var claimed = new bool[n];
+             foreach (var run in rawRuns)
+             {
++                // A run that never advances past its own starting probe
++                // angle (startIdx and endIdx land at the exact same theta,
++                // and the run does not wrap around the seam) is an artifact
++                // of an exact tie at a shared vertex - two segments'
++                // boundaries coincide there, and scanning the active set in
++                // whatever order it happens to hold arbitrarily handed this
++                // one segment that single coincident event, not a genuine
++                // angular stretch where it was ever truly the nearest thing.
++                // Resolving its boundaries would read BOTH neighbours as "my
++                // own span ending here" (true on both sides for a run this
++                // degenerate) and manufacture a bogus full-length interval
++                // out of a single tied point (verified: a corridor wall and
++                // its own adjoining door jamb tied at the corner they
++                // share) - so it is skipped before ever reaching
++                // ResolveBoundary. A wraparound-stitched run (startIdx >
++                // endIdx after the merge above) is exempt: segment 0's own
++                // span is deliberately split across the array's two ends
++                // (see the comment on Unwrap), and its closing piece can
++                // legitimately be just as narrow without being a tie
++                // artifact.
++                if (run.startIdx <= run.endIdx && eventTheta[run.endIdx] - eventTheta[run.startIdx] <= AngleSlack)
++                {
++                    continue;
++                }
++
+                 claimed[run.seg] = true;
+                 int outsideBefore = (run.startIdx - 1 + eventCount) % eventCount;
+                 int outsideAfter = (run.endIdx + 1) % eventCount;
+diff --git a/Assets/Tests/EditMode/VisibilityTests.cs b/Assets/Tests/EditMode/VisibilityTests.cs
+index 21fc160..e33ff27 100644
+--- a/Assets/Tests/EditMode/VisibilityTests.cs
++++ b/Assets/Tests/EditMode/VisibilityTests.cs
+@@ -265,6 +265,62 @@ namespace EchoLocation.Tests
+                 "segment 26 should be visible across essentially its whole length");
+         }
+ 
++        // Same 116-segment construction CompareToBruteForce.Run uses: the
++        // hotel layout plus 4 sixteen-gon pillars down the corridor - segment
++        // ids 0-51 are the hotel's own walls, matching HotelCorridor_Segment26
++        // and every other hotel-indexed test below.
++        private static RoomSegments HotelWithPillars()
++        {
++            var layout = HotelLayout.Default;
++            var sources = new List<SegmentSource>
++            {
++                new SegmentSource(layout.Points, true, layout.EdgeReflectivity, 0),
++            };
++            for (int i = 0; i < 4; i++)
++                sources.Add(new SegmentSource(RoomSegments.Ngon(new Vec2(2f + i * 3f, -1.0f), 0.35f, 16), false, null, 3));
++            return RoomSegments.From(sources);
++        }
++
++        [Test]
++        public void HotelCorridor_Segment50_IsVisibleFromTheFarEndOfTheCorridor_AcrossEssentiallyItsWholeLength()
++        {
++            // Regression: segment 50 ((1.95,1.25)-(-3,1.25), 4.95 m, the
++            // corridor's own far top wall) used to vanish ENTIRELY from this
++            // origin - an unrelated, much nearer segment (room 1's left wall,
++            // id 11) won the active-set ordering across segment 50's whole
++            // angular span because its own true span boundary happened to
++            // land within AngleEpsilon of segment 50's neighbour's boundary,
++            // and the comparator's nudged probe read that nearer neighbour as
++            // "not hit" (infinite distance) instead of still-nearer.
++            var segments = HotelWithPillars();
++            var intervals = new List<VisibleInterval>();
++            Visibility.Compute(new Vec2(13.7f, 1.2f), segments, MaxRadius, intervals);
++
++            Assert.IsTrue(intervals.Exists(iv => iv.SegmentId == 50),
++                "segment 50 should be reported visible, not dropped entirely");
++            var found = intervals.Find(iv => iv.SegmentId == 50);
++            Assert.Greater(found.T1 - found.T0, 0.9f,
++                "segment 50 should be visible across essentially its whole length");
++        }
++
++        [Test]
++        public void HotelCorridor_Segment11_IsNotFalselyLitThroughTwoUnrelatedRooms()
++        {
++            // Regression: from just outside room 0's doorway, the sweep used
++            // to report 1.70 m of room 1's own left wall (segment 11, far
++            // down the corridor, behind room 0's own right wall and the solid
++            // corridor wall between the two doorways) as visible - the same
++            // active-set ordering bug as segment 50 above, just the other
++            // segment in the mis-ordered pair. Room 1's left wall is wholly
++            // occluded from here; it must not appear at all.
++            var segments = HotelWithPillars();
++            var intervals = new List<VisibleInterval>();
++            Visibility.Compute(new Vec2(-1.6f, -0.6f), segments, MaxRadius, intervals);
++
++            Assert.IsFalse(intervals.Exists(iv => iv.SegmentId == 11),
++                "segment 11 (room 1's left wall) is fully occluded from this origin and must not be reported visible");
++        }
++
+         [Test]
+         public void Compute_AllSegmentsDegenerate_ReturnsEmptyPolygon_InsteadOfCrashing()
+         {
+diff --git a/docs/publishing/play-console-steps.md b/docs/publishing/play-console-steps.md
+index b157ef4..0d00987 100644
+--- a/docs/publishing/play-console-steps.md
++++ b/docs/publishing/play-console-steps.md
+@@ -61,6 +61,10 @@ the wrong artifact.
+       test
+ - [ ] Confirm the signing key copy on the separate disk still opens —
+       `keytool -list -v -keystore <copy>`, never a file-size comparison
++- [ ] Open the console in Chrome **Profile 3** (`gor.beglaryan.rw@gmail.com`)
++      — `google-chrome --profile-directory="Profile 3"`. That is the Play
++      Console developer account; other profiles are unrelated Google
++      accounts.
+ 
+ ## Step 1 — Create app
+ 

@@ -78,6 +78,26 @@ namespace EchoLocation.Tests
             Assert.IsTrue(UnityEditor.AssetDatabase.Contains(waveRenderer.material),
                 "material must be a saved asset, not a Material constructed at runtime");
 #endif
+
+            // Stage 2 (D8): SurfaceMemoryGpu's two materials (same shader,
+            // live ring vs trail) must be just as asset-backed, and the
+            // shader itself must actually be supported on this platform -
+            // the belt-and-braces half of the shader-stripping risk the
+            // committed .mat assets alone cannot verify.
+            var surfaceMemoryGpu = Object.FindFirstObjectByType<SurfaceMemoryGpu>();
+            Assert.IsNotNull(surfaceMemoryGpu, "SurfaceMemoryGpu must be wired into the Gameplay scene (D1)");
+            Assert.IsNotNull(surfaceMemoryGpu.revealMaterial, "SurfaceMemoryGpu.revealMaterial was not assigned by SceneBuilder");
+            Assert.IsNotNull(surfaceMemoryGpu.trailMaterial, "SurfaceMemoryGpu.trailMaterial was not assigned by SceneBuilder");
+            Assert.IsNotNull(surfaceMemoryGpu.revealMaterial.shader);
+            Assert.IsNotNull(surfaceMemoryGpu.trailMaterial.shader);
+            Assert.IsTrue(surfaceMemoryGpu.revealMaterial.shader.isSupported, "SurfaceReveal must be supported on this platform");
+            Assert.IsTrue(surfaceMemoryGpu.trailMaterial.shader.isSupported, "SurfaceReveal must be supported on this platform");
+#if UNITY_EDITOR
+            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(surfaceMemoryGpu.revealMaterial),
+                "revealMaterial must be a saved asset, not Shader.Find at runtime");
+            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(surfaceMemoryGpu.trailMaterial),
+                "trailMaterial must be a saved asset, not Shader.Find at runtime");
+#endif
         }
 
         [UnityTest]
@@ -269,6 +289,29 @@ namespace EchoLocation.Tests
                 yield break;
             }
             Assert.Greater(echoAudio.EventsPlayed, 0);
+        }
+
+        [UnityTest]
+        public IEnumerator EchoAudio_Pool_HasNoAudioLowPassFilter_AndSixteenVoices()
+        {
+            // Stage 4: a per-voice AudioLowPassFilter is replaced by
+            // tuning.clipVariantCount pre-filtered clip variants selected at
+            // trigger time (EchoAudioMath.ClipVariant) - cheaper than a live
+            // DSP filter per echo, and the voice pool itself shrinks from 24
+            // to 16 (the one audible change of this stage).
+            yield return null;
+            var echoAudio = Object.FindFirstObjectByType<EchoAudio>();
+            Assert.IsNotNull(echoAudio);
+            Assert.AreEqual(16, _room.tuning.audioVoiceCap);
+
+            var voices = echoAudio.GetComponentsInChildren<AudioSource>(true);
+            // +1 for the OwnVoice source, which never carried a low-pass filter either.
+            Assert.AreEqual(17, voices.Length, "expected 16 pooled echo voices plus the own-voice source");
+            foreach (var src in voices)
+            {
+                Assert.IsNull(src.GetComponent<AudioLowPassFilter>(),
+                    $"{src.name} must have no AudioLowPassFilter - Stage 4 replaced it with baked clip variants");
+            }
         }
 
         [UnityTest]
@@ -573,6 +616,13 @@ namespace EchoLocation.Tests
         {
             _fakeInput.VoicePressedThisFrame = true;
             yield return null;
+            // FakeInputSource is a plain holder - nothing clears it, despite
+            // the "ThisFrame" name. Leaving it set means PlayerController
+            // emits a fresh wave the moment the cooldown lapses below, so the
+            // count never reaches zero and the test passes or fails purely on
+            // whether PlayerController.Update runs before WaveSystem.Update.
+            _fakeInput.VoicePressedThisFrame = false;
+
             var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
 
             float waitSeconds = WaveMath.VisualEndDistance(wave.VisualLifeDistance)

@@ -19,6 +19,9 @@ namespace EchoLocation.EditorTools
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
         private const string EchoEquationTestTuningAssetPath = "Assets/Settings/TuningEchoEquationTest.asset";
         private const string VertexColorMaterialPath = "Assets/Materials/VertexColorUnlit.mat";
+        private const string SurfaceRevealMaterialPath = "Assets/Materials/SurfaceReveal.mat";
+        private const string SurfaceTrailMaterialPath = "Assets/Materials/SurfaceTrail.mat";
+        private const string WaveRingMaterialPath = "Assets/Materials/WaveRing.mat";
 
         public static void CIBuildScenes()
         {
@@ -34,6 +37,7 @@ namespace EchoLocation.EditorTools
         {
             var tuning = LoadOrCreateTuning();
             LoadOrCreateVertexColorMaterial();
+            LoadOrCreateWaveRingMaterial();
 
             BuildStartScene();
             BuildGameplayScene(tuning);
@@ -115,6 +119,51 @@ namespace EchoLocation.EditorTools
             return mat;
         }
 
+        // Stage 2 (SurfaceMemoryGpu, D1/D8): same reasoning as
+        // LoadOrCreateVertexColorMaterial above - a shader unreferenced by
+        // any committed asset is stripped from a release build, so both the
+        // live-ring and trail materials are created (and kept) here, at
+        // editor time, never via Shader.Find at runtime. Same shader, two
+        // materials, distinguished only by _TrailMode.
+        private static (Material reveal, Material trail) LoadOrCreateSurfaceRevealMaterials()
+        {
+            Directory.CreateDirectory("Assets/Materials");
+            var shader = Shader.Find("EchoLocation/SurfaceReveal");
+
+            var reveal = AssetDatabase.LoadAssetAtPath<Material>(SurfaceRevealMaterialPath);
+            if (reveal == null)
+            {
+                reveal = new Material(shader);
+                reveal.SetFloat("_TrailMode", 0f);
+                AssetDatabase.CreateAsset(reveal, SurfaceRevealMaterialPath);
+            }
+
+            var trail = AssetDatabase.LoadAssetAtPath<Material>(SurfaceTrailMaterialPath);
+            if (trail == null)
+            {
+                trail = new Material(shader);
+                trail.SetFloat("_TrailMode", 1f);
+                AssetDatabase.CreateAsset(trail, SurfaceTrailMaterialPath);
+            }
+
+            return (reveal, trail);
+        }
+
+        // Stage 3 of the visibility-polygon refactor (D8): WaveRendererGpu's
+        // ring shader, behind a committed .mat exactly like
+        // LoadOrCreateVertexColorMaterial above - never Shader.Find at
+        // runtime, or a release build's shader stripping returns null.
+        private static Material LoadOrCreateWaveRingMaterial()
+        {
+            Directory.CreateDirectory("Assets/Materials");
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(WaveRingMaterialPath);
+            if (existing != null) return existing;
+
+            var mat = new Material(Shader.Find("EchoLocation/WaveRing"));
+            AssetDatabase.CreateAsset(mat, WaveRingMaterialPath);
+            return mat;
+        }
+
         private static void BuildStartScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -164,6 +213,7 @@ namespace EchoLocation.EditorTools
         private static void BuildGameplayScene(TuningAsset tuning)
         {
             var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -204,12 +254,27 @@ namespace EchoLocation.EditorTools
             waveRenderer.material = vertexColorMat;
             DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
 
+            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
+            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
+            waveRendererGpu.tuning = tuning;
+            waveRendererGpu.waveSystem = waveSystem;
+            waveRendererGpu.material = waveRingMat;
+            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
+
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
             surfaceMemory.tuning = tuning;
             surfaceMemory.room = room;
             surfaceMemory.material = vertexColorMat;
             DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
+
+            var (surfaceRevealMat, surfaceTrailMat) = LoadOrCreateSurfaceRevealMaterials();
+            var surfaceMemoryGpuGo = new GameObject("SurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
+            var surfaceMemoryGpu = surfaceMemoryGpuGo.GetComponent<SurfaceMemoryGpu>();
+            surfaceMemoryGpu.tuning = tuning;
+            surfaceMemoryGpu.room = room;
+            surfaceMemoryGpu.revealMaterial = surfaceRevealMat;
+            surfaceMemoryGpu.trailMaterial = surfaceTrailMat;
 
             var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
             var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
@@ -222,6 +287,7 @@ namespace EchoLocation.EditorTools
             scheduler.room = room;
             scheduler.waveSystem = waveSystem;
             scheduler.surfaceMemory = surfaceMemory;
+            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
             scheduler.echoAudio = echoAudio;
             scheduler.player = player.transform;
 
@@ -259,8 +325,10 @@ namespace EchoLocation.EditorTools
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRenderer = waveRenderer;
+            bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.scheduler = scheduler;
             bootstrap.surfaceMemory = surfaceMemory;
+            bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;
             bootstrap.echoAudio = echoAudio;
             bootstrap.player = player;
             bootstrap.cameraRig = cameraRig;
@@ -284,6 +352,7 @@ namespace EchoLocation.EditorTools
         private static void BuildRevealGatingTestScene(TuningAsset tuning)
         {
             var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -319,12 +388,27 @@ namespace EchoLocation.EditorTools
             waveRenderer.material = vertexColorMat;
             DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
 
+            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
+            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
+            waveRendererGpu.tuning = tuning;
+            waveRendererGpu.waveSystem = waveSystem;
+            waveRendererGpu.material = waveRingMat;
+            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
+
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
             surfaceMemory.tuning = tuning;
             surfaceMemory.room = room;
             surfaceMemory.material = vertexColorMat;
             DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
+
+            var (surfaceRevealMat, surfaceTrailMat) = LoadOrCreateSurfaceRevealMaterials();
+            var surfaceMemoryGpuGo = new GameObject("SurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
+            var surfaceMemoryGpu = surfaceMemoryGpuGo.GetComponent<SurfaceMemoryGpu>();
+            surfaceMemoryGpu.tuning = tuning;
+            surfaceMemoryGpu.room = room;
+            surfaceMemoryGpu.revealMaterial = surfaceRevealMat;
+            surfaceMemoryGpu.trailMaterial = surfaceTrailMat;
 
             var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
             var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
@@ -337,6 +421,7 @@ namespace EchoLocation.EditorTools
             scheduler.room = room;
             scheduler.waveSystem = waveSystem;
             scheduler.surfaceMemory = surfaceMemory;
+            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
             scheduler.echoAudio = echoAudio;
             scheduler.player = player.transform;
 
@@ -370,8 +455,10 @@ namespace EchoLocation.EditorTools
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRenderer = waveRenderer;
+            bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.scheduler = scheduler;
             bootstrap.surfaceMemory = surfaceMemory;
+            bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;
             bootstrap.echoAudio = echoAudio;
             bootstrap.player = player;
             bootstrap.cameraRig = cameraRig;
@@ -394,6 +481,7 @@ namespace EchoLocation.EditorTools
         {
             var tuning = LoadOrCreateEchoEquationTestTuning();
             var vertexColorMat = LoadOrCreateVertexColorMaterial();
+            var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var roomGo = new GameObject("Room", typeof(RoomBuilder));
@@ -434,12 +522,27 @@ namespace EchoLocation.EditorTools
             waveRenderer.material = vertexColorMat;
             DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
 
+            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
+            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
+            waveRendererGpu.tuning = tuning;
+            waveRendererGpu.waveSystem = waveSystem;
+            waveRendererGpu.material = waveRingMat;
+            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
+
             var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
             var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
             surfaceMemory.tuning = tuning;
             surfaceMemory.room = room;
             surfaceMemory.material = vertexColorMat;
             DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
+
+            var (surfaceRevealMat, surfaceTrailMat) = LoadOrCreateSurfaceRevealMaterials();
+            var surfaceMemoryGpuGo = new GameObject("SurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
+            var surfaceMemoryGpu = surfaceMemoryGpuGo.GetComponent<SurfaceMemoryGpu>();
+            surfaceMemoryGpu.tuning = tuning;
+            surfaceMemoryGpu.room = room;
+            surfaceMemoryGpu.revealMaterial = surfaceRevealMat;
+            surfaceMemoryGpu.trailMaterial = surfaceTrailMat;
 
             var wallRulerGo = new GameObject("WallRuler", typeof(MeshFilter), typeof(MeshRenderer), typeof(WallRuler));
             var wallRuler = wallRulerGo.GetComponent<WallRuler>();
@@ -459,6 +562,7 @@ namespace EchoLocation.EditorTools
             scheduler.room = room;
             scheduler.waveSystem = waveSystem;
             scheduler.surfaceMemory = surfaceMemory;
+            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
             scheduler.echoAudio = echoAudio;
             scheduler.player = player.transform;
 
@@ -492,8 +596,10 @@ namespace EchoLocation.EditorTools
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRenderer = waveRenderer;
+            bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.scheduler = scheduler;
             bootstrap.surfaceMemory = surfaceMemory;
+            bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;
             bootstrap.echoAudio = echoAudio;
             bootstrap.player = player;
             bootstrap.cameraRig = cameraRig;
