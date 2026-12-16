@@ -10,13 +10,14 @@ namespace EchoLocation.Core
     {
         private readonly struct Entry
         {
-            public readonly float T0, T1, RevealTime;
+            public readonly float T0, T1, RevealTime, PrevRevealTime;
 
-            public Entry(float t0, float t1, float revealTime)
+            public Entry(float t0, float t1, float revealTime, float prevRevealTime)
             {
                 T0 = t0;
                 T1 = t1;
                 RevealTime = revealTime;
+                PrevRevealTime = prevRevealTime;
             }
         }
 
@@ -28,34 +29,76 @@ namespace EchoLocation.Core
             for (int i = 0; i < segmentCount; i++) _bySegment[i] = new List<Entry>();
         }
 
-        public void Record(int segmentId, float t0, float t1, float revealTime)
+        // now defaults to +infinity so a caller that never passes it (the
+        // Record_* tests) gets the plain "newest always wins" merge - every
+        // candidate trivially qualifies as already-arrived against +inf.
+        public void Record(int segmentId, float t0, float t1, float revealTime, float now = float.PositiveInfinity)
         {
             var list = _bySegment[segmentId];
-            float lo = t0, hi = t1, newest = revealTime;
+            float lo = t0, hi = t1;
+            // newest is the latest scheduled reveal regardless of whether
+            // it has arrived - revealTime is always in the future relative
+            // to the press that recorded it, so "newest" alone would blink
+            // an already-lit stretch dark the instant a new press lands,
+            // before its own echo has actually arrived. prevNewest is the
+            // *Now(now) query methods' fallback: only candidates that have
+            // already arrived (<= now) are eligible for it, so one wall
+            // segment chunked into many Record() calls within the *same*
+            // press (all of them still in the future) can never bump out an
+            // earlier press's already-arrived value while merging.
+            float newest = float.NegativeInfinity, prevNewest = float.NegativeInfinity;
+            void Fold(float candidate)
+            {
+                if (candidate > newest) newest = candidate;
+                if (candidate <= now && candidate > prevNewest) prevNewest = candidate;
+            }
+
+            Fold(revealTime);
 
             // Fold in (and remove) every existing entry that overlaps or
             // merely touches (within Visibility.Epsilon) the new interval,
-            // widening the merged range and keeping the newer reveal time.
+            // widening the merged range.
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 var e = list[i];
                 if (e.T1 + Visibility.Epsilon < lo || e.T0 - Visibility.Epsilon > hi) continue;
                 lo = System.MathF.Min(lo, e.T0);
                 hi = System.MathF.Max(hi, e.T1);
-                newest = System.MathF.Max(newest, e.RevealTime);
+                Fold(e.RevealTime);
+                Fold(e.PrevRevealTime);
                 list.RemoveAt(i);
             }
 
-            list.Add(new Entry(lo, hi, newest));
+            list.Add(new Entry(lo, hi, newest, prevNewest));
         }
 
         public int IntervalCount(int segmentId) => _bySegment[segmentId].Count;
 
+        // Raw newest reveal time, regardless of whether it has "arrived"
+        // yet - what the Record_* tests exercise directly. Deliberately NOT
+        // clamped to "now": the trail mesh is only rebuilt at press time,
+        // never per frame, so a future value here is what lets the shader's
+        // own per-frame age = EchoTime - tPress fade this stretch in right
+        // when its echo actually arrives, with no further rebuild needed.
+        // Snapping it to a "now"-resolved value instead would freeze a
+        // never-yet-revealed stretch at -infinity until the *next* press
+        // forced a rebuild, then have it jump straight to whatever
+        // brightness its true (stale) age implied - a visible pop instead
+        // of the intended fade.
         public (float t0, float t1, float revealTime) IntervalAt(int segmentId, int i)
         {
             var e = _bySegment[segmentId][i];
             return (e.T0, e.T1, e.RevealTime);
         }
+
+        // The reveal this stretch carried before the latest Record() call,
+        // or NegativeInfinity if there wasn't one yet. Render (or query)
+        // this alongside IntervalAt's own RevealTime and take the brighter
+        // of the two - same BlendOp Max trick the live ring's slots already
+        // use - so a stretch that was already lit keeps aging on its own
+        // schedule instead of blinking dark the instant a new, not-yet-
+        // arrived reveal is recorded over it.
+        public float PrevRevealTimeAt(int segmentId, int i) => _bySegment[segmentId][i].PrevRevealTime;
 
         public bool TryGetRevealTime(int segmentId, float t, out float revealTime)
         {
@@ -68,6 +111,22 @@ namespace EchoLocation.Core
                 }
             }
             revealTime = 0f;
+            return false;
+        }
+
+        public bool TryGetRevealTimes(int segmentId, float t, out float revealTime, out float prevRevealTime)
+        {
+            foreach (var e in _bySegment[segmentId])
+            {
+                if (t >= e.T0 && t <= e.T1)
+                {
+                    revealTime = e.RevealTime;
+                    prevRevealTime = e.PrevRevealTime;
+                    return true;
+                }
+            }
+            revealTime = 0f;
+            prevRevealTime = 0f;
             return false;
         }
 

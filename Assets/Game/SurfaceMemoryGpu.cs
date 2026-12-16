@@ -80,6 +80,7 @@ namespace EchoLocation.Game
         private static readonly int WorldPerPixelId = Shader.PropertyToID("_WorldPerPixel");
         private static readonly int GradientDecayId = Shader.PropertyToID("_GradientDecay");
         private static readonly int TrailFloorId = Shader.PropertyToID("_TrailFloor");
+        private static readonly int TrailFadeSecondsId = Shader.PropertyToID("_TrailFadeSeconds");
 
         private RevealLedger _ledger;
         private Slot[] _slots;
@@ -146,6 +147,7 @@ namespace EchoLocation.Game
             Shader.SetGlobalFloat(WorldPerPixelId, WorldPerPixel());
             Shader.SetGlobalFloat(GradientDecayId, tuning.revealGradientDecay);
             Shader.SetGlobalFloat(TrailFloorId, tuning.trailFloor);
+            Shader.SetGlobalFloat(TrailFadeSecondsId, tuning.trailFadeSeconds);
         }
 
         private float WorldPerPixel()
@@ -180,20 +182,30 @@ namespace EchoLocation.Game
             RebuildTrailMesh();
         }
 
+        // Both RevealTime and PrevRevealTime can each independently be
+        // "the" live reveal right now - RevealTime once its own echo has
+        // arrived, PrevRevealTime for as long as it hasn't - so take
+        // whichever currently reads brighter, exactly as BlendOp Max does
+        // for the two matching trail quads (EmitChunkedStripTrail).
         public MemoryState StateAt(Vector2 world)
         {
             var (segId, t) = NearestSegmentPoint(world);
-            if (segId < 0 || !_ledger.TryGetRevealTime(segId, t, out float revealTime)) return MemoryState.Forgotten;
-            float age = ClockDriver.EchoClock.Now - revealTime;
-            return MemoryCurve.State(age, tuning.holdSeconds, tuning.fadeSeconds);
+            if (segId < 0 || !_ledger.TryGetRevealTimes(segId, t, out float revealTime, out float prevRevealTime)) return MemoryState.Forgotten;
+            float now = ClockDriver.EchoClock.Now;
+            float age = now - revealTime, prevAge = now - prevRevealTime;
+            float brightness = MemoryCurve.Brightness(age, tuning.holdSeconds, tuning.fadeSeconds);
+            float prevBrightness = MemoryCurve.Brightness(prevAge, tuning.holdSeconds, tuning.fadeSeconds);
+            return MemoryCurve.State(brightness >= prevBrightness ? age : prevAge, tuning.holdSeconds, tuning.fadeSeconds);
         }
 
         public float BrightnessAt(Vector2 world)
         {
             var (segId, t) = NearestSegmentPoint(world);
-            if (segId < 0 || !_ledger.TryGetRevealTime(segId, t, out float revealTime)) return 0f;
-            float age = ClockDriver.EchoClock.Now - revealTime;
-            return MemoryCurve.Brightness(age, tuning.holdSeconds, tuning.fadeSeconds);
+            if (segId < 0 || !_ledger.TryGetRevealTimes(segId, t, out float revealTime, out float prevRevealTime)) return 0f;
+            float now = ClockDriver.EchoClock.Now;
+            float brightness = MemoryCurve.Brightness(now - revealTime, tuning.holdSeconds, tuning.fadeSeconds);
+            float prevBrightness = MemoryCurve.Brightness(now - prevRevealTime, tuning.holdSeconds, tuning.fadeSeconds);
+            return Mathf.Max(brightness, prevBrightness);
         }
 
         private int ChunkCount(Segment segment, float t0, float t1)
@@ -209,11 +221,18 @@ namespace EchoLocation.Game
         // Also records the ledger entry and the ChunkAddress (Stage 4) for
         // this same chunk in one pass, since both already walk the exact
         // same chunk boundaries.
+        // Full stripe width reads as an oversized round "blob" at a corner,
+        // since the glow spreads the same falloff over a full disc instead
+        // of one direction the way the stripe itself does - a fraction of
+        // the width is enough to bridge the actual notch.
+        private const float CornerGlowRadiusScale = 0.35f;
+
         private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot)
         {
             int chunks = ChunkCount(segment, t0, t1);
             var color = ColorFor(segment.MaterialId);
             var outward = (-segment.Normal).ToUnity();
+            float glowRadius = tuning.revealStripeWidthPx * WorldPerPixel() * CornerGlowRadiusScale;
             for (int i = 0; i < chunks; i++)
             {
                 float cs = t0 + (t1 - t0) * i / chunks;
@@ -227,9 +246,47 @@ namespace EchoLocation.Game
                 var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
                 float dist = Vector2.Distance(source, mid);
                 float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
-                _ledger.Record(segment.Id, cs, ce, revealTime);
+                _ledger.Record(segment.Id, cs, ce, revealTime, pressTime);
                 _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, dist, slot, vertexStart, 4));
+
+                // Bridge the line-join gap, but only at a convex wall corner
+                // (interior angle < 180 deg, the ordinary "two walls meet"
+                // case) - a reflex corner (> 180 deg, a doorway or a
+                // corridor turning away) is an opening, not a solid joint,
+                // and bridging it would paint over empty space.
+                if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false))
+                    AppendCornerGlow(startPos, color, source, pressTime, segment.Reflectivity, glowRadius);
+                if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true))
+                    AppendCornerGlow(endPos, color, source, pressTime, segment.Reflectivity, glowRadius);
             }
+        }
+
+        // Finds the segment that continues this one's own winding order at
+        // the shared vertex (atEnd: segment.B -> other.A; else: other.B ->
+        // segment.A) and signs the turn there against this segment's own
+        // InteriorIsLeft - for a CCW polygon with the interior on the left,
+        // a left turn (cross > 0) is convex; interior-on-the-right flips it.
+        // No match (a lone open edge) is treated as not worth bridging.
+        private bool IsConvexCorner(Segment segment, bool atEnd)
+        {
+            var all = room.Segments.All;
+            var joint = (atEnd ? segment.B : segment.A).ToUnity();
+            Segment? other = null;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var s = all[i];
+                if (s.Id == segment.Id) continue;
+                var candidate = atEnd ? s.A.ToUnity() : s.B.ToUnity();
+                if ((candidate - joint).sqrMagnitude < 1e-6f) { other = s; break; }
+            }
+            if (other == null) return false;
+
+            var selfDir = (segment.B.ToUnity() - segment.A.ToUnity());
+            var otherDir = (other.Value.B.ToUnity() - other.Value.A.ToUnity());
+            var d1 = atEnd ? selfDir : otherDir;
+            var d2 = atEnd ? otherDir : selfDir;
+            float cross = d1.x * d2.y - d1.y * d2.x;
+            return segment.InteriorIsLeft ? cross > 0f : cross < 0f;
         }
 
         // Stage 4: writes COLOR.a = 0 across one chunk's own vertex range -
@@ -265,6 +322,7 @@ namespace EchoLocation.Game
             int chunks = ChunkCount(segment, t0, t1);
             var color = ColorFor(segment.MaterialId);
             var outward = (-segment.Normal).ToUnity();
+            float glowRadius = tuning.revealStripeWidthPx * WorldPerPixel() * CornerGlowRadiusScale;
             for (int i = 0; i < chunks; i++)
             {
                 float cs = t0 + (t1 - t0) * i / chunks;
@@ -273,6 +331,10 @@ namespace EchoLocation.Game
                 var endPos = segment.PointAt(ce).ToUnity();
                 var selfSource = segment.PointAt((cs + ce) * 0.5f).ToUnity();
                 AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, selfSource, revealTime, segment.Reflectivity);
+                if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false))
+                    AppendCornerGlow(startPos, color, startPos, revealTime, segment.Reflectivity, glowRadius);
+                if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true))
+                    AppendCornerGlow(endPos, color, endPos, revealTime, segment.Reflectivity, glowRadius);
             }
         }
 
@@ -301,6 +363,44 @@ namespace EchoLocation.Game
             _tris.Add(baseIndex + 1); _tris.Add(baseIndex + 3); _tris.Add(baseIndex + 2);
         }
 
+        private const int CornerGlowSides = 8;
+
+        // A small round, soft-edged patch centred exactly on a true wall
+        // corner - bright at the centre, fading to nothing at glowRadius
+        // via the same exp(-_GradientDecay * crossT) falloff the stripes
+        // use (crossT 0 at the centre, 1 at the ring; outward is zero so
+        // the shader's own extrusion term drops out and these vertices sit
+        // exactly where placed). Bleeds over the notch an unmitred line
+        // join leaves, without the wall's own straight edge moving.
+        private void AppendCornerGlow(Vector2 corner, Color color, Vector2 source, float tPress, float reflectivity, float radius)
+        {
+            int baseIndex = _verts.Count;
+            var c = new Color(color.r, color.g, color.b, 1f);
+            var uv1 = new Vector4(source.x, source.y, tPress, reflectivity);
+
+            _verts.Add(new Vector3(corner.x, corner.y, 0f));
+            _colors.Add(c);
+            _uv0.Add(new Vector4(0f, 0f, 0f, 0f));
+            _uv1.Add(uv1);
+
+            for (int i = 0; i <= CornerGlowSides; i++)
+            {
+                float angle = 2f * Mathf.PI * i / CornerGlowSides;
+                var p = corner + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+                _verts.Add(new Vector3(p.x, p.y, 0f));
+                _colors.Add(c);
+                _uv0.Add(new Vector4(1f, 0f, 0f, 0f));
+                _uv1.Add(uv1);
+            }
+
+            for (int i = 0; i < CornerGlowSides; i++)
+            {
+                _tris.Add(baseIndex);
+                _tris.Add(baseIndex + 1 + i);
+                _tris.Add(baseIndex + 1 + i + 1);
+            }
+        }
+
         private void RebuildTrailMesh()
         {
             _verts.Clear();
@@ -314,8 +414,20 @@ namespace EchoLocation.Game
                 int n = _ledger.IntervalCount(segment.Id);
                 for (int i = 0; i < n; i++)
                 {
+                    // Draw both candidate reveal times - BlendOp Max keeps
+                    // whichever reads brighter at any given frame, with no
+                    // rebuild needed as either one's own age crosses into a
+                    // brighter or dimmer band. RevealTime is often still in
+                    // the future (fine: the shader simply won't light it
+                    // until EchoTime catches up); PrevRevealTime is skipped
+                    // when there has never been an earlier reveal to fall
+                    // back on.
                     var (t0, t1, revealTime) = _ledger.IntervalAt(segment.Id, i);
                     EmitChunkedStripTrail(segment, t0, t1, revealTime);
+
+                    float prevRevealTime = _ledger.PrevRevealTimeAt(segment.Id, i);
+                    if (prevRevealTime > float.NegativeInfinity)
+                        EmitChunkedStripTrail(segment, t0, t1, prevRevealTime);
                 }
             }
 
