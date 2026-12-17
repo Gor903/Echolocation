@@ -33,6 +33,7 @@ namespace EchoLocation.Game
         private AudioSource[] _pool;
         private AudioClip[] _clipVariants;
         private AudioSource _ownVoiceSource;
+        private AudioClip _ownVoiceClip;
 
         public int EventsPlayed { get; private set; }
 
@@ -55,8 +56,9 @@ namespace EchoLocation.Game
             _clipVariants = new AudioClip[variantCount];
             for (int v = 0; v < variantCount; v++)
             {
-                _clipVariants[v] = GenerateClickClip(EchoAudioMath.BakedCutoffsHz[v]);
+                _clipVariants[v] = GenerateEchoClip(EchoAudioMath.BakedCutoffsHz[v]);
             }
+            _ownVoiceClip = GenerateVoiceClip();
 
             int cap = Mathf.Max(1, tuning.audioVoiceCap);
             _pool = new AudioSource[cap];
@@ -81,7 +83,7 @@ namespace EchoLocation.Game
             _ownVoiceSource = ownGo.AddComponent<AudioSource>();
             _ownVoiceSource.playOnAwake = false;
             _ownVoiceSource.spatialBlend = 0f;
-            _ownVoiceSource.clip = _clipVariants[0];
+            _ownVoiceSource.clip = _ownVoiceClip;
         }
 
         public void PlayOwnVoice()
@@ -136,37 +138,28 @@ namespace EchoLocation.Game
             return quietestVol < incomingVolume ? quietestIdx : -1;
         }
 
-        // Stage 4: bakes the low-pass filtering that used to be a live
-        // per-voice AudioLowPassFilter straight into the clip itself, once
-        // per baked cutoff in BakedCutoffsHz, instead of once per echo - a
-        // one-pole filter (y[n] = y[n-1] + a*(x[n]-y[n-1])) is enough to
-        // reproduce the same "distant/bounced echoes sound duller" cue
-        // AudioLowPassFilter gave for free, without a live DSP node per voice.
-        private static AudioClip GenerateClickClip(float cutoffHz)
+        private const int SampleRate = 44100;
+
+        // The player's call: a low, muffled horn blast (Core.HornSynth.Voice)
+        // instead of the old white-noise click.
+        private static AudioClip GenerateVoiceClip()
         {
-            const int sampleRate = 44100;
-            const float durationSeconds = 0.08f;
-            int samples = Mathf.CeilToInt(sampleRate * durationSeconds);
-            var clip = AudioClip.Create($"EchoClick_{cutoffHz:F0}Hz", samples, 1, sampleRate, false);
+            var data = HornSynth.Generate(HornSynth.Voice, SampleRate);
+            var clip = AudioClip.Create("EchoVoiceHorn", data.Length, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
 
-            var data = new float[samples];
-            var rng = new System.Random(1);
-            for (int i = 0; i < samples; i++)
-            {
-                float t = (float)i / samples;
-                float envelope = Mathf.Exp(-t * 18f);
-                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
-                data[i] = noise * envelope;
-            }
-
-            float alpha = 1f - Mathf.Exp(-2f * Mathf.PI * cutoffHz / sampleRate);
-            float filtered = 0f;
-            for (int i = 0; i < samples; i++)
-            {
-                filtered += alpha * (data[i] - filtered);
-                data[i] = filtered;
-            }
-
+        // Stage 4: the per-distance low-pass is baked into each echo clip,
+        // once per cutoff in BakedCutoffsHz, instead of a live
+        // AudioLowPassFilter per voice. The echo itself is a short swell of
+        // the same horn timbre (Core.HornSynth.Echo); far/bounced echoes get
+        // the lower-cutoff variants and so sound even more muffled.
+        private static AudioClip GenerateEchoClip(float cutoffHz)
+        {
+            var data = HornSynth.Generate(HornSynth.Echo, SampleRate);
+            HornSynth.LowPass(data, cutoffHz, SampleRate);
+            var clip = AudioClip.Create($"EchoHorn_{cutoffHz:F0}Hz", data.Length, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }

@@ -112,7 +112,7 @@ namespace EchoLocation.Game
         // every frame regardless of movement would repeat Visibility.Compute's
         // own cost for nothing.
         public float playerMoveEpsilon = 0.1f;
-        // Number of pre-filtered click-clip variants EchoAudio bakes in
+        // Number of pre-filtered echo-clip variants EchoAudio bakes in
         // Awake() (one-pole low-pass at a fixed cutoff each), selected per
         // echo by EchoAudioMath.ClipVariant instead of a live AudioLowPassFilter.
         public int clipVariantCount = 4;
