@@ -1,0 +1,29 @@
+// Level 9: from here on, red is deadly. Touch a red wall or block and the
+// level starts over. Red only shows when you send a wave close to it.
+{
+  "format": 1,
+  "name": "Deadly red",
+  "hint": "From now on, touching red kills you. Wave often near the dark",
+  "redKills": true,
+
+  "room": [
+    [-5, -3],
+    [ 5, -3, "silent"],
+    [ 5,  3],
+    [-5,  3]
+  ],
+
+  "spawn": [-4, -2.2],
+  "exit": { "at": [4, 2.2], "size": 0.8 },
+
+  // Red blocks: any kind with "type": "silent".
+  "objects": [
+    { "kind": "box", "at": [-2.5, -1.2], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [-0.5, 0.8],  "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [ 1.5, -1.0], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [ 2.5, 1.4],  "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [-3.0, 1.6],  "size": [0.8, 0.8], "type": "silent" }
+  ],
+
+  "stars": { "three": 4, "two": 8 }
+}

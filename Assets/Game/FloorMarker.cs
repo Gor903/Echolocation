@@ -4,16 +4,19 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // The level's exit: a warm white square on the floor. Like a wall, it
-    // is dark until a wave reaches it with a clear line from the press
-    // point; then it lights (with a soft chime from where it is), holds,
-    // fades, and leaves a faint trail like the walls' memory. It never
-    // blocks the wave or the player. Built at runtime by LevelRunner.
-    public class ExitMarker : MonoBehaviour
+    // Something on the floor: the exit (warm white square), a key (small
+    // pink diamond) or a pressure plate (teal square). Like a wall, it is
+    // dark until a wave reaches it with a clear line from the press point;
+    // then it lights (with a soft chime from where it is), holds, fades,
+    // and leaves a faint trail like the walls' memory. It never blocks the
+    // wave or the player. Built at runtime by LevelRunner.
+    public class FloorMarker : MonoBehaviour
     {
-        public static readonly Color Colour = new Color(1f, 0.93f, 0.72f, 1f);
+        public static readonly Color ExitColour = new Color(1f, 0.93f, 0.72f, 1f);
+        public static readonly Color PlateColour = new Color(0.45f, 0.95f, 0.85f, 1f);
 
-        private LevelExit _exit;
+        private Vec2 _center;
+        private Color _colour;
         private TuningAsset _tuning;
         private RoomBuilder _room;
         private SpriteRenderer _frame;
@@ -26,19 +29,25 @@ namespace EchoLocation.Game
 
         public bool EverRevealed { get; private set; }
         public float Brightness { get; private set; }
+        // Lit at full brightness regardless of waves (a plate being held
+        // down, or a latched plate).
+        public bool ForceLit { get; set; }
 
-        public static ExitMarker Create(Transform parent, LevelExit exit, TuningAsset tuning, RoomBuilder room)
+        public static FloorMarker Create(string name, Transform parent, Vec2 center, float size, Color colour,
+            bool diamond, float chimePitch, TuningAsset tuning, RoomBuilder room)
         {
-            var go = new GameObject("Exit");
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.transform.position = exit.Center.ToUnity();
-            var marker = go.AddComponent<ExitMarker>();
-            marker._exit = exit;
+            go.transform.position = center.ToUnity();
+            if (diamond) go.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+            var marker = go.AddComponent<FloorMarker>();
+            marker._center = center;
+            marker._colour = colour;
             marker._tuning = tuning;
             marker._room = room;
 
-            marker._glow = MakeSprite(go.transform, "Glow", ProceduralSprites.SquareGlow(), exit.Size * 1.8f, 4);
-            marker._frame = MakeSprite(go.transform, "Frame", ProceduralSprites.SquareFrame(), exit.Size, 5);
+            marker._glow = MakeSprite(go.transform, "Glow", ProceduralSprites.SquareGlow(), size * 1.8f, 4);
+            marker._frame = MakeSprite(go.transform, "Frame", ProceduralSprites.SquareFrame(), size, 5);
 
             marker._chime = go.AddComponent<AudioSource>();
             marker._chime.playOnAwake = false;
@@ -47,6 +56,7 @@ namespace EchoLocation.Game
             marker._chime.maxDistance = Mathf.Max(10f, tuning.LifeDistance);
             marker._chime.rolloffMode = AudioRolloffMode.Linear;
             marker._chime.clip = BuildChime();
+            marker._chime.pitch = chimePitch;
             marker._chime.volume = 0.35f;
 
             marker.Apply(0f);
@@ -68,11 +78,11 @@ namespace EchoLocation.Game
         public void OnWave(Vector2 origin)
         {
             float life = _tuning.LifeDistance;
-            float distance = Vector2.Distance(origin, _exit.Center.ToUnity());
+            float distance = Vector2.Distance(origin, _center.ToUnity());
             if (distance > life) return;
 
             var poly = Visibility.Compute(origin.ToCore(), _room.Segments, life, _intervals);
-            if (!Visibility.IsVisible(poly, _exit.Center)) return;
+            if (!Visibility.IsVisible(poly, _center)) return;
 
             _revealAt = ClockDriver.EchoClock.Now + distance / Mathf.Max(0.01f, _tuning.waveSpeed);
             _chimePending = true;
@@ -113,18 +123,22 @@ namespace EchoLocation.Game
 
         private void Apply(float brightness)
         {
+            if (ForceLit) brightness = 1f;
             Brightness = brightness;
             // A slow breath so a lit exit reads as "alive", not as furniture.
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 3f);
-            var c = Colour;
+            var c = _colour;
             _frame.color = new Color(c.r, c.g, c.b, brightness * pulse);
             _glow.color = new Color(c.r, c.g, c.b, 0.45f * brightness * pulse);
         }
 
         // Two bright partials with a quick decay: a small bell, clearly not
         // a wall echo.
+        private static AudioClip _chimeClip;
+
         private static AudioClip BuildChime()
         {
+            if (_chimeClip != null) return _chimeClip;
             const int rate = 44100;
             const float seconds = 0.7f;
             int n = (int)(rate * seconds);
@@ -137,6 +151,7 @@ namespace EchoLocation.Game
             }
             var clip = AudioClip.Create("ExitChime", n, 1, rate, false);
             clip.SetData(data, 0);
+            _chimeClip = clip;
             return clip;
         }
     }

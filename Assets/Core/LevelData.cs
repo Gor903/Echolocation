@@ -8,7 +8,7 @@ namespace EchoLocation.Core
     // (EchoAudio's tables: 0 = wall, 1..5 = Box, Table, Pillar, Chair,
     // Shelf), which picks its reveal colour, echo pitch and default
     // reflectivity.
-    public enum LevelObjectKind { Wall = 0, Box = 1, Table = 2, Pillar = 3, Chair = 4, Shelf = 5 }
+    public enum LevelObjectKind { Wall = 0, Box = 1, Table = 2, Pillar = 3, Chair = 4, Shelf = 5, Door = 6 }
 
     // One solid thing inside the room: furniture, or an inner wall.
     public sealed class LevelObject
@@ -18,6 +18,37 @@ namespace EchoLocation.Core
         public Vec2[] Points;
         // null = the kind's own default; 0 = silent (red, never echoes).
         public float? Reflectivity;
+    }
+
+    // A key on the floor. Walking over it picks it up; it opens every door
+    // with the same Id.
+    public sealed class LevelKey
+    {
+        public string Id;
+        public Vec2 Position;
+    }
+
+    // A pressure plate: a square on the floor. Stepping on it opens every
+    // door that names it. Seconds 0 = it stays open for good; otherwise the
+    // doors close again that many seconds after the player steps off.
+    public sealed class LevelPlate
+    {
+        public string Id;
+        public Vec2 Center;
+        public float Size;
+        public float Seconds;
+
+        public bool Contains(Vec2 p) =>
+            Math.Abs(p.X - Center.X) <= Size * 0.5f && Math.Abs(p.Y - Center.Y) <= Size * 0.5f;
+    }
+
+    // A door: a solid block (like an object) that blocks the player and
+    // the wave until it opens - by a key (Key) or a plate (Plate).
+    public sealed class LevelDoor
+    {
+        public Vec2[] Points; // counter-clockwise
+        public string Key;
+        public string Plate;
     }
 
     // The win point: an axis-aligned square the player walks onto.
@@ -45,6 +76,11 @@ namespace EchoLocation.Core
         public Vec2[] Room;
         public float[] RoomReflectivity;
         public List<LevelObject> Objects = new List<LevelObject>();
+        public List<LevelKey> Keys = new List<LevelKey>();
+        public List<LevelPlate> Plates = new List<LevelPlate>();
+        public List<LevelDoor> Doors = new List<LevelDoor>();
+        // Danger stage: touching a red (silent) wall or object kills.
+        public bool RedKills;
         public Vec2 Spawn;
         public LevelExit Exit;
         // Waves allowed for 3 and for 2 stars; more than TwoStarWaves = 1 star.
@@ -117,7 +153,13 @@ namespace EchoLocation.Core
             level.Spawn = Point(Required(obj, "spawn", id), $"{id}: spawn");
             ParseExit(obj, level, id);
             ParseObjects(obj, level, id);
+            ParseKeysPlatesDoors(obj, level, id);
             ParseStars(obj, level, id);
+            if (obj.TryGetValue("redKills", out var redKills) && redKills != null)
+            {
+                if (!(redKills is bool b)) throw new LevelFormatException($"{id}: redKills must be true or false");
+                level.RedKills = b;
+            }
             return level;
         }
 
@@ -191,40 +233,107 @@ namespace EchoLocation.Core
                 if (o == null) throw new LevelFormatException($"{where} must be {{ ... }}");
 
                 string kindName = Text(o, "kind", where) ?? "box";
+                if (kindName.Equals("door", StringComparison.OrdinalIgnoreCase))
+                    throw new LevelFormatException($"{where}: doors go in \"doors\", not \"objects\"");
                 if (kindName.Length == 0 || char.IsDigit(kindName[0]) || !Enum.TryParse(kindName, ignoreCase: true, out LevelObjectKind kind) || !Enum.IsDefined(typeof(LevelObjectKind), kind))
                     throw new LevelFormatException($"{where}: unknown kind \"{kindName}\" (use wall, box, table, pillar, chair or shelf)");
 
-                Vec2[] points;
-                if (o.TryGetValue("points", out var rawPoints))
-                {
-                    var pl = rawPoints as List<object>;
-                    if (pl == null || pl.Count < 3) throw new LevelFormatException($"{where}: points must list at least 3 corners");
-                    points = new Vec2[pl.Count];
-                    for (int k = 0; k < pl.Count; k++) points[k] = Point(pl[k], $"{where}: point {k + 1}");
-                    if (new Polygon(points).SignedArea() < 0f) Array.Reverse(points);
-                }
-                else
-                {
-                    var at = Point(Required(o, "at", where), $"{where}: at");
-                    var (w, h) = LevelData.DefaultSize(kind);
-                    if (o.TryGetValue("size", out var rawSize))
-                    {
-                        var size = Point(rawSize, $"{where}: size");
-                        w = size.X;
-                        h = size.Y;
-                    }
-                    if (w <= 0f || h <= 0f) throw new LevelFormatException($"{where}: needs \"size\": [width, height] above 0");
-                    points = new[]
-                    {
-                        new Vec2(at.X - w / 2, at.Y - h / 2), new Vec2(at.X + w / 2, at.Y - h / 2),
-                        new Vec2(at.X + w / 2, at.Y + h / 2), new Vec2(at.X - w / 2, at.Y + h / 2),
-                    };
-                }
+                var points = Shape(o, kind, where);
 
                 float? reflectivity = null;
                 if (o.TryGetValue("type", out var type) && type != null) reflectivity = Surface(type, where);
 
                 level.Objects.Add(new LevelObject { Kind = kind, Points = points, Reflectivity = reflectivity });
+            }
+        }
+
+        // "points": [[x,y],...] or "at": [x,y] + "size": [w,h] (size
+        // optional when the kind has a default).
+        private static Vec2[] Shape(Dictionary<string, object> o, LevelObjectKind kind, string where)
+        {
+            if (o.TryGetValue("points", out var rawPoints))
+            {
+                var pl = rawPoints as List<object>;
+                if (pl == null || pl.Count < 3) throw new LevelFormatException($"{where}: points must list at least 3 corners");
+                var points = new Vec2[pl.Count];
+                for (int k = 0; k < pl.Count; k++) points[k] = Point(pl[k], $"{where}: point {k + 1}");
+                if (new Polygon(points).SignedArea() < 0f) Array.Reverse(points);
+                return points;
+            }
+
+            var at = Point(Required(o, "at", where), $"{where}: at");
+            var (w, h) = LevelData.DefaultSize(kind);
+            if (o.TryGetValue("size", out var rawSize))
+            {
+                var size = Point(rawSize, $"{where}: size");
+                w = size.X;
+                h = size.Y;
+            }
+            if (w <= 0f || h <= 0f) throw new LevelFormatException($"{where}: needs \"size\": [width, height] above 0");
+            return new[]
+            {
+                new Vec2(at.X - w / 2, at.Y - h / 2), new Vec2(at.X + w / 2, at.Y - h / 2),
+                new Vec2(at.X + w / 2, at.Y + h / 2), new Vec2(at.X - w / 2, at.Y + h / 2),
+            };
+        }
+
+        private static List<object> OptionalList(Dictionary<string, object> obj, string key, string id)
+        {
+            if (!obj.TryGetValue(key, out var raw) || raw == null) return new List<object>();
+            if (raw is List<object> list) return list;
+            throw new LevelFormatException($"{id}: {key} must be a list [ ... ]");
+        }
+
+        private static void ParseKeysPlatesDoors(Dictionary<string, object> obj, LevelData level, string id)
+        {
+            var keys = OptionalList(obj, "keys", id);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string where = $"{id}: key {i + 1}";
+                var k = keys[i] as Dictionary<string, object> ?? throw new LevelFormatException($"{where} must be {{ ... }}");
+                level.Keys.Add(new LevelKey
+                {
+                    Id = Text(k, "id", where) ?? "key",
+                    Position = Point(Required(k, "at", where), $"{where}: at"),
+                });
+            }
+
+            var plates = OptionalList(obj, "plates", id);
+            for (int i = 0; i < plates.Count; i++)
+            {
+                string where = $"{id}: plate {i + 1}";
+                var p = plates[i] as Dictionary<string, object> ?? throw new LevelFormatException($"{where} must be {{ ... }}");
+                var plate = new LevelPlate
+                {
+                    Id = Text(p, "id", where) ?? throw new LevelFormatException($"{where}: \"id\" is missing"),
+                    Center = Point(Required(p, "at", where), $"{where}: at"),
+                    Size = Number(p, "size", where, required: false, fallback: 0.8f),
+                    Seconds = Number(p, "seconds", where, required: false, fallback: 0f),
+                };
+                if (plate.Size <= 0f || plate.Seconds < 0f) throw new LevelFormatException($"{where}: size must be above 0 and seconds 0 or more");
+                foreach (var other in level.Plates)
+                    if (other.Id == plate.Id) throw new LevelFormatException($"{where}: id \"{plate.Id}\" is used twice");
+                level.Plates.Add(plate);
+            }
+
+            var doors = OptionalList(obj, "doors", id);
+            for (int i = 0; i < doors.Count; i++)
+            {
+                string where = $"{id}: door {i + 1}";
+                var d = doors[i] as Dictionary<string, object> ?? throw new LevelFormatException($"{where} must be {{ ... }}");
+                var door = new LevelDoor
+                {
+                    Points = Shape(d, LevelObjectKind.Door, where),
+                    Key = Text(d, "key", where),
+                    Plate = Text(d, "plate", where),
+                };
+                if ((door.Key == null) == (door.Plate == null))
+                    throw new LevelFormatException($"{where}: needs either \"key\" or \"plate\" (one of them)");
+                if (door.Key != null && !level.Keys.Exists(k => k.Id == door.Key))
+                    throw new LevelFormatException($"{where}: no key with id \"{door.Key}\"");
+                if (door.Plate != null && !level.Plates.Exists(p => p.Id == door.Plate))
+                    throw new LevelFormatException($"{where}: no plate with id \"{door.Plate}\"");
+                level.Doors.Add(door);
             }
         }
 

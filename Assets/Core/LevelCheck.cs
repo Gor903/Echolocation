@@ -35,6 +35,18 @@ namespace EchoLocation.Core
                 if (poly.Contains(level.Exit.Center)) problems.Add($"exit is inside object {i + 1}");
             }
 
+            for (int i = 0; i < level.Keys.Count; i++)
+                if (!room.Contains(level.Keys[i].Position)) problems.Add($"key {i + 1} is outside the room");
+            for (int i = 0; i < level.Plates.Count; i++)
+                if (!room.Contains(level.Plates[i].Center)) problems.Add($"plate {i + 1} is outside the room");
+            for (int i = 0; i < level.Doors.Count; i++)
+            {
+                if (new Polygon(level.Doors[i].Points).Contains(level.Spawn)) problems.Add($"spawn is inside door {i + 1}");
+                // A door may sink into the walls it closes off, so only its
+                // middle has to be inside the room.
+                if (!room.Contains(Centroid(level.Doors[i].Points))) problems.Add($"door {i + 1} is outside the room");
+            }
+
             if (ClearanceAt(level, level.Spawn) < playerRadius)
                 problems.Add($"spawn is closer than {playerRadius} m to a wall or object");
 
@@ -42,6 +54,13 @@ namespace EchoLocation.Core
                 problems.Add("the player can't walk from the spawn to the exit");
 
             return problems;
+        }
+
+        private static Vec2 Centroid(Vec2[] pts)
+        {
+            var sum = Vec2.Zero;
+            foreach (var p in pts) sum = sum + p;
+            return sum * (1f / pts.Length);
         }
 
         // Distance from p to the nearest wall or object edge.
@@ -71,11 +90,57 @@ namespace EchoLocation.Core
             return Vec2.Distance(p, a + ab * t);
         }
 
-        // Flood fill on a grid of player-centre positions. A cell is open
-        // when it is inside the room, outside every object and at least
-        // playerRadius from every edge.
-        public static bool ExitReachable(LevelData level, float playerRadius, float step = 0.1f)
+        // Can the player walk from the spawn onto the exit, picking up keys
+        // and stepping on plates on the way (each opens its doors)?
+        // openDoors false: with every door shut, as if keys/plates did nothing.
+        public static bool ExitReachable(LevelData level, float playerRadius, bool openDoors = true, float step = 0.1f)
         {
+            var open = new bool[level.Doors.Count];
+            while (true)
+            {
+                var grid = Flood(level, playerRadius, open, step);
+                if (grid.Reached(level.Exit.Contains)) return true;
+                if (!openDoors) return false;
+
+                bool changed = false;
+                for (int d = 0; d < level.Doors.Count; d++)
+                {
+                    if (open[d]) continue;
+                    var door = level.Doors[d];
+                    bool opens = door.Key != null
+                        ? level.Keys.Exists(k => k.Id == door.Key && grid.Reached(p => Vec2.Distance(p, k.Position) <= KeyPickupRadius))
+                        : level.Plates.Exists(pl => pl.Id == door.Plate && grid.Reached(pl.Contains));
+                    if (opens)
+                    {
+                        open[d] = true;
+                        changed = true;
+                    }
+                }
+                if (!changed) return false;
+            }
+        }
+
+        // How close the player's centre must come to a key to pick it up
+        // (LevelRunner uses the same number).
+        public const float KeyPickupRadius = 0.45f;
+
+        private sealed class FloodResult
+        {
+            public List<Vec2> Cells = new List<Vec2>();
+
+            public bool Reached(Func<Vec2, bool> where)
+            {
+                foreach (var c in Cells) if (where(c)) return true;
+                return false;
+            }
+        }
+
+        // Flood fill on a grid of player-centre positions. A cell is open
+        // when it is inside the room, outside every object and closed door,
+        // and at least playerRadius from every edge.
+        private static FloodResult Flood(LevelData level, float playerRadius, bool[] doorOpen, float step)
+        {
+            var result = new FloodResult();
             var room = new Polygon(level.Room);
             float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
             foreach (var p in level.Room)
@@ -85,8 +150,11 @@ namespace EchoLocation.Core
             }
             int nx = (int)Math.Ceiling((maxX - minX) / step) + 1;
             int ny = (int)Math.Ceiling((maxY - minY) / step) + 1;
-            var objectPolys = new List<Polygon>();
-            foreach (var o in level.Objects) objectPolys.Add(new Polygon(o.Points));
+            var solids = new List<Vec2[]>();
+            foreach (var o in level.Objects) solids.Add(o.Points);
+            for (int d = 0; d < level.Doors.Count; d++) if (!doorOpen[d]) solids.Add(level.Doors[d].Points);
+            var solidPolys = new List<Polygon>();
+            foreach (var sp in solids) solidPolys.Add(new Polygon(sp));
 
             Vec2 CellCentre(int ix, int iy) => new Vec2(minX + ix * step, minY + iy * step);
 
@@ -94,22 +162,24 @@ namespace EchoLocation.Core
             {
                 var c = CellCentre(ix, iy);
                 if (!room.Contains(c)) return false;
-                foreach (var poly in objectPolys) if (poly.Contains(c)) return false;
-                return ClearanceAt(level, c) >= playerRadius;
+                foreach (var poly in solidPolys) if (poly.Contains(c)) return false;
+                if (ClearanceTo(level.Room, c) < playerRadius) return false;
+                foreach (var sp in solids) if (ClearanceTo(sp, c) < playerRadius) return false;
+                return true;
             }
 
             int sx = (int)Math.Round((level.Spawn.X - minX) / step);
             int sy = (int)Math.Round((level.Spawn.Y - minY) / step);
             var state = new sbyte[nx * ny]; // 0 unknown, 1 open+seen, -1 blocked
             var queue = new Queue<(int, int)>();
-            if (sx < 0 || sy < 0 || sx >= nx || sy >= ny || !Open(sx, sy)) return false;
+            if (sx < 0 || sy < 0 || sx >= nx || sy >= ny || !Open(sx, sy)) return result;
             state[sy * nx + sx] = 1;
             queue.Enqueue((sx, sy));
 
             while (queue.Count > 0)
             {
                 var (x, y) = queue.Dequeue();
-                if (level.Exit.Contains(CellCentre(x, y))) return true;
+                result.Cells.Add(CellCentre(x, y));
                 for (int d = 0; d < 4; d++)
                 {
                     int ax = x + (d == 0 ? 1 : d == 1 ? -1 : 0);
@@ -128,7 +198,7 @@ namespace EchoLocation.Core
                     }
                 }
             }
-            return false;
+            return result;
         }
     }
 }

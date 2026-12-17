@@ -53,6 +53,26 @@ that from where the player sends a wave never lights.
     { "kind": "wall", "points": [[1, 1], [2, 1], [1.5, 2]] }
   ],
 
+  // Optional. Keys: walk over one to pick it up (pink diamond on the
+  // floor, shown by a wave like the exit). Its "id" opens doors with the
+  // same "key".
+  "keys": [{ "id": "pink", "at": [-2.5, 2.3] }],
+
+  // Optional. Pressure plates (teal squares). Stepping on one opens every
+  // door with that "plate". "seconds": 0 or left out = stays open for
+  // good; "seconds": 6 = shuts 6 s after you step off (never on you).
+  "plates": [{ "id": "p1", "at": [-3.8, -2.2], "size": 0.8, "seconds": 0 }],
+
+  // Optional. Doors: a pink block ("at" + "size", or "points") that stops
+  // the player and the wave until it opens. Needs "key" or "plate".
+  // Let it sink ~2 cm into the walls either side so no sound leaks past.
+  // A key door opens when you walk up to it holding the key.
+  "doors": [{ "at": [1, 0], "size": [0.16, 1.84], "key": "pink" }],
+
+  // Optional, default false. Danger: touching any red (silent) wall or
+  // object kills, and the level starts over.
+  "redKills": true,
+
   // Optional. Waves allowed for 3 stars and for 2 stars; more is 1 star.
   // Default { "three": 3, "two": 6 }.
   "stars": { "three": 2, "two": 4 }
@@ -62,10 +82,15 @@ that from where the player sends a wave never lights.
 Shapes: keep objects square or polygonal. Round objects only reveal as a
 faceted outline, so don't use them (Gor, 17 Dec).
 
-## Coming next (not in format 1 yet)
+To wall off part of a room with a doorway, put the dividing wall in the room
+outline itself (see `06-the-key.json`) rather than as wall objects, so there
+are no cracks for the wave to slip through. The level tests check that every
+door is needed: the exit can't be reached or seen from the spawn with all
+doors shut.
 
-Keys, doors and pressure plates, and danger (touching a red wall or red object
-kills). They will be new optional fields, so format-1 files keep working.
+How it works in the game: door edges are the last segments; an open door's
+edges are parked far outside the room (`RoomSegments.ParkedAt`), so segment
+ids never change (`RoomBuilder.SetDoorOpen`).
 
 ## Shipped levels
 
@@ -76,3 +101,8 @@ kills). They will be new optional fields, so format-1 files keep working.
 | `03-furniture` | objects have their own colours; exit in a nook behind an inner wall |
 | `04-red-walls` | a silent red wall in a U-shaped corridor |
 | `05-hotel` | the old hotel corridor, exit in the far top room |
+| `06-the-key` | find the key, open the pink door |
+| `07-pressure-plate` | a plate opens the door for good |
+| `08-hurry` | a timed plate: 6 s to reach the door |
+| `09-deadly-red` | red now kills; weave between red blocks |
+| `10-red-key` | key guarded by red blocks, red wall past the door |
