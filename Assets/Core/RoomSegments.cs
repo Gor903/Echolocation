@@ -90,6 +90,30 @@ namespace EchoLocation.Core
             return new RoomSegments(list.ToArray());
         }
 
+        // A copy with some segments moved (same ids, reflectivity and
+        // material). Used for open doors: their edges are parked as tiny
+        // segments far outside the room (ParkedAt), so ids stay stable for
+        // everything keyed by them while the doorway itself is clear.
+        public RoomSegments WithMoved(IReadOnlyDictionary<int, (Vec2 a, Vec2 b)> moved)
+        {
+            var copy = (Segment[])_all.Clone();
+            foreach (var kv in moved)
+            {
+                var s = copy[kv.Key];
+                copy[kv.Key] = new Segment(s.Id, kv.Value.a, kv.Value.b, s.Reflectivity, s.MaterialId, s.InteriorIsLeft);
+            }
+            return new RoomSegments(copy);
+        }
+
+        // Where segment id is parked when it should not exist: a 1 cm stub
+        // far from any room, so it is never inside a wave's reach or a
+        // player's sight, and never zero-length.
+        public static (Vec2 a, Vec2 b) ParkedAt(int id)
+        {
+            var a = new Vec2(-1000f - 0.1f * id, -1000f);
+            return (a, a + new Vec2(0f, 0.01f));
+        }
+
         // Evenly-spaced points on a circle, walked CCW - used for the pillar
         // (and any other round object) as a regular polygon stand-in.
         public static Vec2[] Ngon(Vec2 centre, float radius, int sides)

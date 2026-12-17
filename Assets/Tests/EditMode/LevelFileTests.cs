@@ -99,10 +99,48 @@ namespace EchoLocation.Tests
             Assert.AreEqual(hotel.PlayerSpawn.Y, level.Spawn.Y, 1e-4f);
         }
 
+        [Test]
+        public void EveryDoor_Matters_TheExitIsShutOffUntilItOpens()
+        {
+            int levelsWithDoors = 0;
+            foreach (var id in LevelOrder())
+            {
+                var level = Load(id);
+                if (level.Doors.Count == 0) continue;
+                levelsWithDoors++;
+                Assert.IsFalse(LevelCheck.ExitReachable(level, PlayerRadius, openDoors: false),
+                    $"{id}: the exit can be reached without opening any door");
+                Assert.IsFalse(ExitVisibleFrom(level, level.Spawn), $"{id}: the exit is in sight of the spawn");
+            }
+            Assert.GreaterOrEqual(levelsWithDoors, 3);
+        }
+
+        [Test]
+        public void DangerLevels_SpawnIsNotTouchingRed()
+        {
+            foreach (var id in LevelOrder())
+            {
+                var level = Load(id);
+                if (!level.RedKills) continue;
+                for (int i = 0; i < level.Room.Length; i++)
+                {
+                    if (level.RoomReflectivity[i] > 0.01f) continue;
+                    Assert.Greater(LevelCheck.DistanceToSegment(level.Spawn, level.Room[i], level.Room[(i + 1) % level.Room.Length]), 0.6f, id);
+                }
+                foreach (var o in level.Objects)
+                {
+                    if (o.Reflectivity != 0f) continue;
+                    for (int i = 0; i < o.Points.Length; i++)
+                        Assert.Greater(LevelCheck.DistanceToSegment(level.Spawn, o.Points[i], o.Points[(i + 1) % o.Points.Length]), 0.6f, id);
+                }
+            }
+        }
+
         private static bool ExitVisibleFrom(LevelData level, Vec2 from)
         {
             var sources = new List<SegmentSource> { new SegmentSource(level.Room, true, level.RoomReflectivity, 0) };
             foreach (var o in level.Objects) sources.Add(new SegmentSource(o.Points, false, null, (int)o.Kind));
+            foreach (var d in level.Doors) sources.Add(new SegmentSource(d.Points, false, null, (int)LevelObjectKind.Door));
             var segments = RoomSegments.From(sources);
             var poly = Visibility.Compute(from, segments, LifeDistance, new List<VisibleInterval>());
             return Vec2.Distance(from, level.Exit.Center) <= LifeDistance && Visibility.IsVisible(poly, level.Exit.Center);

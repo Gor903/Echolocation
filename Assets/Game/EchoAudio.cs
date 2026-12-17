@@ -12,9 +12,10 @@ namespace EchoLocation.Game
     {
         public TuningAsset tuning;
 
-        // index 0 = wall; 1..5 = Box, Table, Pillar, Chair, Shelf (RoomBuilder's enum order).
-        private static readonly float[] MaterialReflectivity = { 1.0f, 0.8f, 0.7f, 0.9f, 0.5f, 0.6f };
-        private static readonly float[] MaterialPitch = { 1.0f, 0.9f, 0.95f, 1.15f, 1.3f, 1.05f };
+        // index 0 = wall; 1..5 = Box, Table, Pillar, Chair, Shelf (RoomBuilder's enum order);
+        // 6 = Door (Core.LevelObjectKind.Door).
+        private static readonly float[] MaterialReflectivity = { 1.0f, 0.8f, 0.7f, 0.9f, 0.5f, 0.6f, 0.9f };
+        private static readonly float[] MaterialPitch = { 1.0f, 0.9f, 0.95f, 1.15f, 1.3f, 1.05f, 0.8f };
         // Same index convention - index 0 is never actually drawn with this
         // colour (SurfaceMemoryGpu uses tuning.revealColor for a wall edge
         // instead: walls are MaterialId 0), kept here only
@@ -27,7 +28,11 @@ namespace EchoLocation.Game
             new Color(0.60f, 0.60f, 0.65f, 1f),
             new Color(0.55f, 0.35f, 0.85f, 1f),
             new Color(0.35f, 0.75f, 0.45f, 1f),
+            new Color(1.0f, 0.45f, 0.75f, 1f), // door: same as DoorColor
         };
+
+        // Doors and the keys that open them share this pink.
+        public static readonly Color DoorColor = new Color(1.0f, 0.45f, 0.75f, 1f);
 
         private AudioSource[] _pool;
         private AudioClip[] _clipVariants;

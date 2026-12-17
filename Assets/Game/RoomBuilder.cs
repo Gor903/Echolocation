@@ -56,6 +56,38 @@ namespace EchoLocation.Game
 
         private readonly List<SegmentSource> _segmentSources = new List<SegmentSource>();
 
+        // Doors (Level.Doors order): their GameObjects, and the first
+        // segment id of each. Door segments come last, after every wall and
+        // object, so opening one never renumbers anything else.
+        public List<GameObject> Doors { get; } = new List<GameObject>();
+        private readonly List<int> _doorFirstSegment = new List<int>();
+        private readonly List<bool> _doorOpen = new List<bool>();
+        private RoomSegments _closedSegments;
+
+        public bool IsDoorOpen(int door) => _doorOpen[door];
+
+        // Opens or shuts a door: its collider, and its edges in Segments
+        // (parked far away while open, so waves and sight pass through).
+        public void SetDoorOpen(int door, bool open)
+        {
+            if (_doorOpen[door] == open) return;
+            _doorOpen[door] = open;
+            Doors[door].GetComponent<Collider2D>().enabled = !open;
+
+            var moved = new Dictionary<int, (Vec2 a, Vec2 b)>();
+            for (int d = 0; d < Doors.Count; d++)
+            {
+                if (!_doorOpen[d]) continue;
+                int count = Level.Doors[d].Points.Length;
+                for (int k = 0; k < count; k++)
+                {
+                    int id = _doorFirstSegment[d] + k;
+                    moved[id] = RoomSegments.ParkedAt(id);
+                }
+            }
+            Segments = moved.Count == 0 ? _closedSegments : _closedSegments.WithMoved(moved);
+        }
+
         // Compact prototype room (approved 2026-12-13): same corner
         // structure as the previous 24x16 heptagon (one concave notch,
         // A-G in the same connectivity) but sized to actually fit the
@@ -104,7 +136,9 @@ namespace EchoLocation.Game
             BuildWalls(roomPoints, edgeReflectivity);
             if (Level != null) BuildLevelObjects(Level);
             else if (spawnObjects) BuildObjects();
+            if (Level != null) BuildDoors(Level);
             Segments = RoomSegments.From(_segmentSources);
+            _closedSegments = Segments;
         }
 
         private static float[] UniformReflectivity(int count, float value = 1f)
@@ -137,6 +171,31 @@ namespace EchoLocation.Game
         {
             _segmentSources.Add(new SegmentSource(worldPoints, interiorIsLeft: false,
                 UniformReflectivity(worldPoints.Length, reflectivity ?? EchoAudio.ReflectivityOf(materialId)), materialId));
+        }
+
+        private void BuildDoors(LevelData level)
+        {
+            Doors.Clear();
+            _doorFirstSegment.Clear();
+            _doorOpen.Clear();
+            int next = 0;
+            foreach (var src in _segmentSources) next += src.Points.Length;
+
+            for (int d = 0; d < level.Doors.Count; d++)
+            {
+                var door = level.Doors[d];
+                var go = new GameObject($"Door_{d + 1}") { layer = Layers.Objects };
+                go.transform.SetParent(transform, false);
+                var poly = go.AddComponent<PolygonCollider2D>();
+                var pts = new Vector2[door.Points.Length];
+                for (int i = 0; i < door.Points.Length; i++) pts[i] = door.Points[i].ToUnity();
+                poly.SetPath(0, pts);
+                AddObjectSegments((Vec2[])door.Points.Clone(), (int)LevelObjectKind.Door);
+                Doors.Add(go);
+                _doorFirstSegment.Add(next);
+                _doorOpen.Add(false);
+                next += door.Points.Length;
+            }
         }
 
         // A world file's objects, in file order: each kind's number is its

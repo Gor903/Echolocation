@@ -23,6 +23,8 @@ namespace EchoLocation.Game
         PlayAgain,
         Retry,
         RestartLevel,
+        KeyCounter,
+        TouchedRed,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -52,6 +54,9 @@ namespace EchoLocation.Game
             { StringKey.PlayAgain, "Play again" },
             { StringKey.Retry, "Retry" },
             { StringKey.RestartLevel, "Restart" },
+            // {0} keys picked up, {1} keys in the level.
+            { StringKey.KeyCounter, "Keys: {0} / {1}" },
+            { StringKey.TouchedRed, "Red is deadly. Try again" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()
