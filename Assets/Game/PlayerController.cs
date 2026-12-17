@@ -32,12 +32,11 @@ namespace EchoLocation.Game
             collider.radius = tuning.playerRadius;
             gameObject.layer = Layers.Player;
 
-            if (GetComponent<SpriteRenderer>() == null)
+            // The player is drawn as a small pulsing star with a tail of
+            // light (PlayerStar), added here so no scene rebuild is needed.
+            if (GetComponent<PlayerStar>() == null)
             {
-                var sr = gameObject.AddComponent<SpriteRenderer>();
-                sr.sprite = ProceduralSprites.HeadAndShoulders();
-                sr.color = Color.white;
-                sr.sortingOrder = 10;
+                gameObject.AddComponent<PlayerStar>();
             }
 
             _cooldown = new VoiceCooldown(tuning.voiceCooldown);

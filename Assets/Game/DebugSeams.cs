@@ -13,6 +13,8 @@ namespace EchoLocation.Game
         {
             player.GetComponent<Rigidbody2D>().position = position;
             player.transform.position = position;
+            var star = player.GetComponent<PlayerStar>();
+            if (star != null) star.ResetTrail();
         }
 
         public static void ForceVoice(WaveSystem waveSystem, Vector2 origin) => waveSystem.EmitVoice(origin);
