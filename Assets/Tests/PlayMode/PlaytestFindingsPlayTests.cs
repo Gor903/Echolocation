@@ -99,6 +99,10 @@ namespace EchoLocation.Tests
             Assert.AreEqual(before + 2, _waveSystem.VisibilityWaveVersion, "a press after the wave and the gap must start the next wave");
         }
 
+        // EF is probed 0.1 m in from each end (RevealProbe): a probe right on
+        // E or F is as close to DE or FG, and StateAt can resolve it to that
+        // wall instead - from near D, FG really is in view right up to F.
+
         // Finding 1: from corner C, EF must never light - not while the echo
         // is due, not in hold, not in the fading trail.
         [UnityTest]
@@ -115,9 +119,9 @@ namespace EchoLocation.Tests
             {
                 DebugSeams.AdvanceClock(0.25f);
                 yield return null;
-                for (int k = 0; k <= 8; k++)
+                foreach (var probe in RevealProbe.PointsOn(E, F))
                 {
-                    var p = Vector2.Lerp(E, F, k / 8f) + new Vector2(0f, -0.01f);
+                    var p = probe + new Vector2(0f, -0.01f);
                     Assert.AreEqual(MemoryState.Forgotten, _memory.StateAt(p), $"EF lit at {p} after {t:F2}s");
                 }
             }
@@ -138,9 +142,9 @@ namespace EchoLocation.Tests
             {
                 DebugSeams.AdvanceClock(0.25f);
                 yield return null;
-                for (int k = 0; k <= 8; k++)
+                foreach (var probe in RevealProbe.PointsOn(E, F))
                 {
-                    var p = Vector2.Lerp(E, F, k / 8f) + new Vector2(0f, -0.01f);
+                    var p = probe + new Vector2(0f, -0.01f);
                     Assert.AreEqual(MemoryState.Forgotten, _memory.StateAt(p), $"EF lit at {p} after {t:F2}s");
                 }
             }
