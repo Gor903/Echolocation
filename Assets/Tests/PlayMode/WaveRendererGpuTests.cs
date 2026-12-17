@@ -116,6 +116,26 @@ namespace EchoLocation.Tests
             Assert.AreEqual(2, _renderer.MeshRebuildCount, "a second press must rebuild exactly once more");
         }
 
+        // The finished wave's mesh is not drawn any more (it covered most
+        // of the screen every frame: GPU load on the phone, Gor 17 Dec).
+        [UnityTest]
+        public IEnumerator FinishedWave_IsNotDrawn_UntilTheNextPress()
+        {
+            var meshRenderer = _rendererGo.GetComponent<MeshRenderer>();
+            _wave.EmitVoice(PartialReflectivityRoomCentre);
+            yield return null;
+            Assert.IsTrue(meshRenderer.enabled, "a running wave is drawn");
+
+            DebugSeams.AdvanceClock(LifeSeconds + 0.1f);
+            yield return null;
+            Assert.AreEqual(0, _wave.ActiveVisibilityWaves.Count);
+            Assert.IsFalse(meshRenderer.enabled, "a finished wave must not be drawn");
+
+            _wave.EmitVoice(PartialReflectivityRoomCentre);
+            yield return null;
+            Assert.IsTrue(meshRenderer.enabled, "the next press is drawn again");
+        }
+
         [UnityTest]
         public IEnumerator EveryFanVertex_CarriesTheSourceAndPressTime_InUv0()
         {

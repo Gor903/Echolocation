@@ -9,9 +9,10 @@ namespace EchoLocation.Game
     // PlayerController.Awake, so the scenes need no rebuild.
     public class PlayerStar : MonoBehaviour
     {
-        // World-unit sizes. The collider (TuningAsset.playerRadius, 0.3) is
-        // larger on purpose: the dot reads as a point of light, the halo
-        // roughly fills the body the walls actually collide with.
+        // World-unit sizes. The collider (TuningAsset.playerRadius, 0.15)
+        // matches the bright dot, not the halo: with a 0.3 collider the
+        // player stopped visibly short of every wall and object (Gor,
+        // 17 Dec). The halo is light and may spill over a wall.
         public float coreRadius = 0.11f;
         public float glowRadius = 0.45f;
         public float pulsePeriod = 1.8f;

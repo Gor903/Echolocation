@@ -8,10 +8,11 @@ namespace EchoLocation.Tests
 {
     // The player's circle never crosses a wall (Gor, 17 Dec: "I can pass
     // blue walls"). Level 7's dividing wall is only 0.2 m thick, thinner
-    // than the player (radius 0.3).
+    // than the player (radius 0.15, 0.3 m across).
     public class PlayerMotionTests
     {
-        private const float Radius = 0.3f;
+        // Tuning.asset playerRadius.
+        private const float Radius = 0.15f;
         // Tuning moveSpeed 2.2 m/s at the 50 Hz fixed step.
         private const float Step = 2.2f * 0.02f;
 

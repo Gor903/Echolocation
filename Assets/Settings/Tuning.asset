@@ -26,7 +26,7 @@ MonoBehaviour:
   fadeSeconds: 3
   voiceCooldown: 0.5
   moveSpeed: 2.2
-  playerRadius: 0.3
+  playerRadius: 0.15
   objectCountMax: 8
   audioVoiceCap: 16
   distanceFadeStart: 0

@@ -18,7 +18,7 @@ namespace EchoLocation.Game
         public float fadeSeconds = 3f;
         public float voiceCooldown = 0.5f;
         public float moveSpeed = 2.2f;
-        public float playerRadius = 0.3f;
+        public float playerRadius = 0.15f;
         public int objectCountMax = 8;
         public int audioVoiceCap = 16;
         public float distanceFadeStart = 0f;
