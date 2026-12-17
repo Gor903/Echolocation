@@ -62,5 +62,7 @@ MonoBehaviour:
   pillarSegmentCount: 16
   useGpuWaveRenderer: 1
   mirrorStrengthScale: 0.5
+  ringMinAlpha: 0.25
+  ringEndWidthScale: 0.6
   playerMoveEpsilon: 0.1
   clipVariantCount: 4

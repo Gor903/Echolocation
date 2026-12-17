@@ -99,6 +99,14 @@ namespace EchoLocation.Game
         // reflectivity already implies.
         public float mirrorStrengthScale = 0.5f;
 
+        // findings.txt: a wave stays visible for its whole life, getting
+        // dimmer and thinner. GPU ring only (WaveRendererGpu/WaveRing.shader,
+        // via WaveMath.RingLifeAlpha/RingWidthScale): the alpha the ring
+        // lands on at the end of life (never fading to nothing early), and
+        // its line width at the end of life as a fraction of lineWidthPx.
+        public float ringMinAlpha = 0.25f;
+        public float ringEndWidthScale = 0.6f;
+
         // How far the player must move before EchoScheduler recomputes its
         // own visibility polygon for the RevealAt check - recomputing
         // every frame regardless of movement would repeat Visibility.Compute's

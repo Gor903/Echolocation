@@ -528,6 +528,16 @@ namespace EchoLocation.Game
                         + tuning.voiceCooldown;
                     if (end > latest) latest = end;
                 }
+                // The GPU ring (useGpuWaveRenderer) is drawn from
+                // ActiveVisibilityWaves, not ActiveWaves: cover it too, so
+                // the gate keeps holding if the two lists ever disagree or
+                // the legacy ray path is removed.
+                float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+                foreach (var w in ActiveVisibilityWaves)
+                {
+                    float end = w.StartTime + lifeDistance / tuning.waveSpeed + tuning.voiceCooldown;
+                    if (end > latest) latest = end;
+                }
                 return latest;
             }
         }
