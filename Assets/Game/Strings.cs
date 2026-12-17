@@ -10,6 +10,10 @@ namespace EchoLocation.Game
         HeadphonesNotice,
         PauseResume,
         PauseQuit,
+        SoundLabel,
+        SoundWaterDrop,
+        SoundSonar,
+        SoundGlassBell,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -25,6 +29,10 @@ namespace EchoLocation.Game
             { StringKey.HeadphonesNotice, "Headphones required" },
             { StringKey.PauseResume, "Resume" },
             { StringKey.PauseQuit, "Quit" },
+            { StringKey.SoundLabel, "Sound" },
+            { StringKey.SoundWaterDrop, "Water drop" },
+            { StringKey.SoundSonar, "Sonar" },
+            { StringKey.SoundGlassBell, "Glass bell" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()

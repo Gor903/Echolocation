@@ -14,6 +14,9 @@ namespace EchoLocation.Game
         {
             if (titleText != null) titleText.text = Strings.Get(StringKey.Title);
             if (headphonesText != null) headphonesText.text = Strings.Get(StringKey.HeadphonesNotice);
+            SoundChoiceButton.CreateFrom(startButton, startButton != null
+                ? startButton.GetComponent<RectTransform>().anchoredPosition + new Vector2(0f, -130f)
+                : Vector2.zero);
             if (startButton != null) startButton.onClick.AddListener(OnStartClicked);
         }
 

@@ -18,6 +18,11 @@ namespace EchoLocation.Game
         {
             if (resumeText != null) resumeText.text = Strings.Get(StringKey.PauseResume);
             if (quitText != null) quitText.text = Strings.Get(StringKey.PauseQuit);
+            if (quitButton != null)
+            {
+                SoundChoiceButton.CreateFrom(quitButton,
+                    quitButton.GetComponent<RectTransform>().anchoredPosition + new Vector2(0f, -120f));
+            }
             if (resumeButton != null) resumeButton.onClick.AddListener(Resume);
             if (quitButton != null) quitButton.onClick.AddListener(Quit);
             SetVisible(false);
