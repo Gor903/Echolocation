@@ -59,8 +59,8 @@ namespace EchoLocation.Tests
         {
             yield return null;
             Assert.IsTrue(_tuning.useGpuWaveRenderer, "Tuning.asset useGpuWaveRenderer");
-            Assert.IsTrue(_tuning.useGpuSurfaceMemory, "Tuning.asset useGpuSurfaceMemory");
-            Assert.IsTrue(_tuning.useVisibilityGating, "Tuning.asset useVisibilityGating");
+            // useGpuSurfaceMemory / useVisibilityGating are not named here on
+            // purpose: refactor stage 6 deletes those flags (always on).
             Assert.IsNotNull(_memory, "RevealGatingTest must carry SurfaceMemoryGpu");
         }
 
