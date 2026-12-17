@@ -32,6 +32,7 @@ namespace EchoLocation.Tests
         public void TearDown()
         {
             ClockDriver.EchoClock.Manual = false;
+            LevelSession.ForcedLevelId = null;
         }
 
         [UnityTest]
@@ -47,6 +48,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator CaptureGameplaySequence()
         {
+            LevelSession.ForcedLevelId = "05-hotel";
             SceneManager.LoadScene("Gameplay");
             yield return null;
             yield return null;

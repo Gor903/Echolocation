@@ -19,14 +19,16 @@ override with the `ECHOLOCATION_ARTIFACTS` env var):
 | `DECISIONS.md` | the five irreversible choices, and the research behind them |
 | `ECHO-AUDIO.md` | how echo audio is triggered, mixed, and spatialized |
 | `ECHO-WAVE-LIFECYCLE.md` | the wave/echo rules (partly describes the old ray fan, see REFACTOR-STATE) |
+| `LEVELS.md` | **world files**: how levels are written, and the shipped levels |
 | `REFACTOR-STATE.md` | **start here for the code**: the visibility-polygon refactor and what changed |
 | `publishing/` | the submission pack: store text, privacy site, build notes |
 | `publishing/README.md` | **start here for "can we ship yet"** |
 
 ## Where the project stands
 
-The game plays in a hotel-corridor layout (6 rooms, per-wall echo decay)
-with a visibility-polygon wave and GPU-drawn reveal; see
+The game is played as a series of levels read from JSON world files
+(`LEVELS.md`): find the exit, with stars for using few waves. The last one
+is the hotel corridor (6 rooms, per-wall echo decay). Echoes use a visibility-polygon wave and GPU-drawn reveal; see
 `REFACTOR-STATE.md` for the code and its test counts. The human then approved all
 five irreversible decisions (`DECISIONS.md`) without changing the design
 based on MVP feedback yet, and release work proceeded directly: a real

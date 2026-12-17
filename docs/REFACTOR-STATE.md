@@ -24,7 +24,7 @@ only code paths. `useGpuWaveRenderer` went with `WaveRenderer` in stage 6 part 2
 | 2 — GPU wall reveal | **Green.** Shader + two materials + `SurfaceMemoryGpu` + `MemoryCurve`. Visual approved. |
 | 3 — GPU wave rings | **Green.** Shader + material + `WaveRendererGpu` + mirror fans. Visual approved. |
 | 4 — scheduler + audio | **Green.** Visibility-polygon gating, two light queues, 16-voice pool, baked click variants. |
-| 5 — levels as data | Not started. |
+| 5 — levels as data | **Done** (17 Dec). JSON world files in `Assets/Resources/Levels`, see `LEVELS.md`. |
 | 6 — deletions + docs | **Done** (17 Dec). Every legacy path and flag is gone; see below. |
 
 Tree at the end of stage 4: **EditMode 216/216, PlayMode 76/76**, console clean, all GPU

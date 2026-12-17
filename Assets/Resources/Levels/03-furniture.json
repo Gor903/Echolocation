@@ -1,0 +1,31 @@
+// Level 3: a furnished room. The exit sits in a nook behind an inner
+// wall, and the furniture breaks up the echo.
+{
+  "format": 1,
+  "name": "Furniture",
+  "hint": "Each object sounds and glows in its own colour",
+
+  "room": [
+    [-4.5, -3.5],
+    [ 4.5, -3.5],
+    [ 4.5,  3.5],
+    [-4.5,  3.5]
+  ],
+
+  "spawn": [-3.5, -2.8],
+  "exit": { "at": [3.6, 2.7], "size": 0.8 },
+
+  // kind: wall, box, table, pillar, chair or shelf. "at" is the centre;
+  // "size" [width, height] is optional except for walls.
+  "objects": [
+    { "kind": "wall",   "at": [3.0, 1.6], "size": [2.8, 0.2] },
+    { "kind": "wall",   "at": [1.7, 2.0], "size": [0.2, 1.0] },
+    { "kind": "table",  "at": [-1.5, 1.5] },
+    { "kind": "box",    "at": [0, -1.5] },
+    { "kind": "chair",  "at": [-2.5, -1.2] },
+    { "kind": "pillar", "at": [1.5, -0.5] },
+    { "kind": "shelf",  "at": [3.2, -2.4] }
+  ],
+
+  "stars": { "three": 2, "two": 5 }
+}

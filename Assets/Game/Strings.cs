@@ -14,6 +14,15 @@ namespace EchoLocation.Game
         SoundWaterDrop,
         SoundSonar,
         SoundGlassBell,
+        LevelTitle,
+        WaveCounter,
+        LevelComplete,
+        AllLevelsComplete,
+        WavesUsed,
+        NextLevel,
+        PlayAgain,
+        Retry,
+        RestartLevel,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -33,6 +42,16 @@ namespace EchoLocation.Game
             { StringKey.SoundWaterDrop, "Water drop" },
             { StringKey.SoundSonar, "Sonar" },
             { StringKey.SoundGlassBell, "Glass bell" },
+            // {0} level number, {1} level name.
+            { StringKey.LevelTitle, "Level {0}: {1}" },
+            { StringKey.WaveCounter, "Waves: {0}" },
+            { StringKey.LevelComplete, "Level complete" },
+            { StringKey.AllLevelsComplete, "All levels complete" },
+            { StringKey.WavesUsed, "Waves used: {0}" },
+            { StringKey.NextLevel, "Next level" },
+            { StringKey.PlayAgain, "Play again" },
+            { StringKey.Retry, "Retry" },
+            { StringKey.RestartLevel, "Restart" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()
@@ -47,6 +66,8 @@ namespace EchoLocation.Game
             var table = ByLanguage.TryGetValue(CurrentLanguage, out var t) ? t : English;
             return table.TryGetValue(key, out var s) ? s : English[key];
         }
+
+        public static string Format(StringKey key, params object[] args) => string.Format(Get(key), args);
 
         private static SystemLanguage Resolve(SystemLanguage systemLanguage) =>
             ByLanguage.ContainsKey(systemLanguage) ? systemLanguage : SystemLanguage.English;

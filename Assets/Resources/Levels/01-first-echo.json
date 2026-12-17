@@ -1,0 +1,22 @@
+// Level 1: one plain room. The exit is in plain sight of the spawn,
+// so a single wave shows it. Format: docs/LEVELS.md
+{
+  "format": 1,
+  "name": "First echo",
+  "hint": "Send a wave to find the exit, then walk onto it",
+
+  // Room corners in metres. [x, y] is an echoing wall (cyan) from this
+  // corner to the next; [x, y, "silent"] makes that wall red and silent.
+  "room": [
+    [-4, -2.5],
+    [ 4, -2.5],
+    [ 4,  2.5],
+    [-4,  2.5]
+  ],
+
+  "spawn": [-3, 0],
+  "exit": { "at": [3, 0], "size": 0.8 },
+
+  // Waves allowed for 3 stars and for 2 stars.
+  "stars": { "three": 1, "two": 3 }
+}

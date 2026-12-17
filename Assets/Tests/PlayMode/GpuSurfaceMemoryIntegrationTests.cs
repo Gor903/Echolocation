@@ -20,6 +20,7 @@ namespace EchoLocation.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
+            LevelSession.ForcedLevelId = "05-hotel";
             SceneManager.LoadScene("Gameplay");
             yield return null;
             yield return null; // let Awake/Start finish wiring the scene
@@ -31,6 +32,7 @@ namespace EchoLocation.Tests
         public IEnumerator TearDown()
         {
             ClockDriver.EchoClock.Manual = false;
+            LevelSession.ForcedLevelId = null;
             // This fixture sorts immediately before ReflectivityRevealTests,
             // which builds its own room straight into the active scene rather
             // than loading one - so the Gameplay scene loaded above would

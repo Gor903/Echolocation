@@ -1,0 +1,21 @@
+// Level 2: an L-shaped corridor. The exit hides around the corner, so
+// you have to move and send another wave to see it.
+{
+  "format": 1,
+  "name": "Around the corner",
+  "hint": "Walls hide what is behind them. Move, then listen again",
+
+  "room": [
+    [-4, -1.5],
+    [ 3, -1.5],
+    [ 3,  5],
+    [ 0.5, 5],
+    [ 0.5, 1.5],
+    [-4,  1.5]
+  ],
+
+  "spawn": [-3, 0],
+  "exit": { "at": [1.75, 4], "size": 0.8 },
+
+  "stars": { "three": 2, "two": 4 }
+}

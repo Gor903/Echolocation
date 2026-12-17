@@ -15,8 +15,14 @@ namespace EchoLocation.Game
         public PauseOverlay pauseOverlay;
         public TouchUiSource touchUi;
 
+        // The level being played (null if its world file failed to load:
+        // then the scene's own RoomBuilder layout is used, as before levels).
+        public LevelRunner Level { get; private set; }
+
         public void Start()
         {
+            var level = LevelSession.LoadCurrent();
+            room.Level = level;
             room.Build();
 
             surfaceMemoryGpu.Initialize();
@@ -34,10 +40,17 @@ namespace EchoLocation.Game
             if (star != null) star.ResetTrail();
             cameraRig.target = player.transform;
 
+            if (level != null)
+            {
+                Level = gameObject.AddComponent<LevelRunner>();
+                Level.Init(level, room, player, pauseOverlay, room.tuning);
+            }
+
             player.OnVoice += () =>
             {
                 echoAudio.PlayOwnVoice();
                 waveSystem.EmitVoice(player.transform.position);
+                if (Level != null) Level.OnWave(player.transform.position);
             };
         }
 

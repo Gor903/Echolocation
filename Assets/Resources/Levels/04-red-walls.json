@@ -1,0 +1,27 @@
+// Level 4: a U-shaped corridor. Its far right wall is silent: it never
+// echoes, and only shows red when you send a wave right next to it.
+{
+  "format": 1,
+  "name": "Red walls",
+  "hint": "Red walls swallow sound. Send a wave close to them to see them",
+
+  "room": [
+    [-5, -3],
+    [ 3, -3, "silent"],
+    [ 3,  3],
+    [-5,  3],
+    [-5,  1.5],
+    [ 1.5, 1.5],
+    [ 1.5, -1.5],
+    [-5, -1.5]
+  ],
+
+  "spawn": [-4.2, -2.25],
+  "exit": { "at": [-4.2, 2.25], "size": 0.8 },
+
+  "objects": [
+    { "kind": "chair", "at": [-1, 1.9] }
+  ],
+
+  "stars": { "three": 4, "two": 7 }
+}
