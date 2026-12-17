@@ -1,4 +1,4 @@
-# Wave/echo refactor — state as of 15 Dec 2026
+# Wave/echo refactor — state as of 17 Dec 2026
 
 Plan being implemented: `План упрощения системы волны и эха.md` (repo root).
 Worked plan with exact types, mesh layouts and shaders: `docs/refactor-plan-detailed.md`.
@@ -8,7 +8,15 @@ Baseline before any work, at `6e3000f`: EditMode 181/181, PlayMode 60/60, consol
 
 ## Where each stage stands
 
-Stages 1, 2 and 3 are all merged into `feature/visibility-polygon-refactor`.
+Stages 1-4 are merged into `main` (PR #2, PR #3). Stage 6 is in progress on
+`claude/project-thread-glt79n`, see "Stage 6 — what landed" below.
+
+**Flags, as shipped:** since PR #3, `Assets/Settings/Tuning.asset` has all three flags
+**on**. Stage 6 deleted two of them outright (`useGpuSurfaceMemory`,
+`useVisibilityGating`): the GPU reveal and the visibility-gated scheduler are now the
+only code paths. `useGpuWaveRenderer` is still a flag (on in `Tuning.asset`, `false` as
+the C# default that hand-built test fixtures get) until `WaveRenderer` and the ray fan
+are deleted.
 
 | Stage | State |
 |---|---|
@@ -18,10 +26,76 @@ Stages 1, 2 and 3 are all merged into `feature/visibility-polygon-refactor`.
 | 3 — GPU wave rings | **Green.** Shader + material + `WaveRendererGpu` + mirror fans. Visual approved. |
 | 4 — scheduler + audio | **Green.** Visibility-polygon gating, two light queues, 16-voice pool, baked click variants. |
 | 5 — levels as data | Not started. |
-| 6 — deletions + docs | Not started. |
+| 6 — deletions + docs | **In progress.** Legacy scheduler path and two flags deleted, tests moved to `StateAt`. Ray fan, CPU `SurfaceMemory`, interference still to go. |
 
-Tree: **EditMode 216/216, PlayMode 76/76**, console clean, all GPU components wired into
-the regenerated scenes. Verified independently, not taken from an agent's report.
+Tree at the end of stage 4: **EditMode 216/216, PlayMode 76/76**, console clean, all GPU
+components wired into the regenerated scenes. Verified independently, not taken from an
+agent's report. Note that those PlayMode numbers were taken with the flags **off**: with
+them on (as `Tuning.asset` has shipped since PR #3) the ~26 scene-based tests that read
+the CPU `SurfaceMemory` could not pass, since nothing fed it any more. Stage 6 fixes that.
+
+## Stage 6 — what landed (17 Dec 2026, not yet run in Unity)
+
+Done on `claude/project-thread-glt79n`. Written and checked in a container with no Unity
+Editor: every assembly (Core, Game, Editor-free test code) compiles against Unity
+reference assemblies, and the EditMode suite runs under plain .NET (224 of 225 pass; the
+one failure, `VisibilityTests.IsVisible_PointBehindThePillar_IsFalse`, fails identically
+on untouched `main` under .NET, so it is a float difference from Unity's Mono, not this
+change). **PlayMode has not been run.** Run both suites in the Editor before merging.
+
+- **Legacy raycast path deleted.** `EchoScheduler` lost `_pending`, `_pendingWallEcho`,
+  `TryReveal`, `TryPlayWallEcho`, the per-edge audio candidates, `NearestInterferenceGain`,
+  `BackfaceCulledCount`, `LineCastsIssuedThisFrame` and its `surfaceMemory` field. The
+  visibility-gated path is the only one; it never touches `Physics2D`.
+- **Flags `useGpuSurfaceMemory` and `useVisibilityGating` deleted** from `TuningAsset`,
+  `Tuning.asset` and `GameBootstrap`. `GameBootstrap` always initializes
+  `SurfaceMemoryGpu` and switches the CPU `SurfaceMemory` off (it is still in the scenes).
+- **The reveal ledger now matches what is drawn.** `SurfaceMemoryGpu.Press` records into
+  the `RevealLedger` only the part of each chunk inside the echo-reach disc
+  (`Core/EchoReach.cs`, same D5 cutoff as the shader) and only on surfaces with
+  reflectivity above 0.01. `SuppressChunk` now also retracts its stretch from the ledger
+  (`RevealLedger.Retract`, falling back to an earlier, already-arrived reveal) and rebuilds
+  the trail. Before this, the trail (rebuilt from the ledger with zero source distance, so
+  the shader's reach clip never applied) drew walls beyond echo reach and walls the
+  player had walked out of view of, after hold+fade. `BrightnessAt` now includes
+  reflectivity, like the shader.
+- **Tests moved to `StateAt(worldPoint)`.** `RevealGatingTests`, `ReflectivityRevealTests`,
+  six `GameplayTests`, `GpuSurfaceMemoryIntegrationTests` and `EchoSchedulerVisibilityTests`
+  now probe `SurfaceMemoryGpu.StateAt`/`BrightnessAt` at points every 0.25 m
+  (`Tests/PlayMode/RevealProbe.cs`) or reflect into `_revealChunks`/`_audioEvents`.
+  Deleted, because what they guarded no longer exists: `DestructiveNode_SuppressesAReveal_ThatWouldOtherwiseFire`
+  and `VoicePress_WallEchoAudio_CarriesNonTrivialInterferenceGain` (interference no longer
+  affects reveals or audio), `Scheduler_IssuesNoPhysics2DRaycast_DuringAFullVoiceCycle`
+  (replaced by `Scheduler_RevealsAndPlaysEchoes_WithEveryColliderDisabled`).
+- **The two vacuous tests now assert something.**
+  `Occlusion_IsNotExemptedByASharedCollider` checks that mid-EF is inside echo reach from
+  near D (so only occlusion can keep it dark), then presses again from a clear spot and
+  requires the same point to light. `BouncedOnlyTouches_NeverReveal` moved to
+  `BouncedRevealTests` with a purpose-built room: the heptagon is too small for a single
+  bounce to reach anything the direct wave can't (checked by brute force over its floor),
+  so it could never have failed there. The new room has 15 such points at shipped tuning.
+- New tests: `EchoReachTests` (EditMode), three `RevealLedger.Retract` cases,
+  `Press_VisibleButOutOfReach_NeverEntersTheLedgerOrTheTrail`,
+  `Press_ZeroReflectivityWall_NeverEntersTheLedger`, and a ledger check in
+  `PlayerWalksBehindAWall_BeforeTheEchoReturns_ChunkIsSuppressed_AndNoClickPlays`.
+- `AgentScripts/CheckGaOcclusion.cs` and `VerifyVisualLifeDistance.cs` deleted (they read
+  `SurfaceMemory.StateOf` and `EchoScheduler._pending`).
+- One visible change to look for in screenshots: the faint trail no longer shows walls
+  outside echo reach or walls whose echo was suppressed.
+
+### Stage 6 — still to do
+1. Run EditMode + PlayMode in the Editor and fix whatever this branch got wrong.
+2. Delete the CPU `SurfaceMemory`, `SurfaceSampleSet`, `MemoryTimer`, `SurfaceSampling.Subdivide`,
+   `RoomBuilder.Samples` (plan §8 step 3). Needs `SceneBuilder` edited and
+   `SceneBuilder.BuildScenes()` re-run, so the scenes lose the component;
+   `SurfaceMemoryLoopTests`/`SurfaceSampleSetTests` go with it.
+3. Delete the ray fan and `WaveRenderer` (plan §8 step 2) and the `useGpuWaveRenderer`
+   flag. Keep `WaveSystem.VoiceBlockedUntil`, rebased on `ActiveVisibilityWaves`.
+4. Delete interference (plan §8 step 1). It no longer affects anything the player sees
+   or hears, but `WaveSystem` still computes it.
+5. Dead code left by this step: `RevealGate.FacesPlayer`, `RevealGate.OcclusionProbeLength`,
+   `RevealGate.PassesInterference` and the `maxLineCastsPerFrame` /
+   `interferenceRevealFloor` tuning fields.
 
 ### Stage 4 — what landed
 `EchoScheduler` gains a gated path behind `useVisibilityGating`: reveal chunks and audio
@@ -46,11 +120,9 @@ Two judgement calls the implementer made and reported, both correct:
   `BouncedOnlyTouches_NeverReveal` pass **vacuously** — `SurfaceMemory` stays all-Forgotten
   so "nothing is lit" is trivially true. Those two need real assertions during stage 6.
 
-Both flags (`useGpuSurfaceMemory`, `useGpuWaveRenderer`) are still **0**, so the game
-behaves exactly as before. Turning them on is blocked on one thing, described under
-"The plan flaw" below: roughly 26 PlayMode tests call `SurfaceMemory.StateOf(sampleIndex)`
-and need rewriting to `StateAt(worldPoint)`. That is stage 6 work in the plan as written,
-and it has to move earlier.
+(Historical, as of 15 Dec: at that point both GPU flags were still 0 and turning them on
+was blocked on the `StateOf(sampleIndex)` -> `StateAt(worldPoint)` test rewrites. PR #3
+turned all three flags on without those rewrites; stage 6 has now done them.)
 
 The user reviewed the before/after frames in `docs/refactor-compare/` and approved both
 the stage 2 reveal and the stage 3 wave shape, including the stage 3 change where a close
@@ -116,7 +188,7 @@ Worth repeating because the pattern will recur in stages 3-6:
    finger. **216 EditMode, 67 PlayMode and the screenshot test all passed while nothing
    was drawn.** Only looking at the PNG caught it.
 
-## The plan flaw to fix before resuming
+## The plan flaw (resolved in stage 6)
 
 Section 8 says stage 6 cannot start until the suite is green with all flags on. The test
 rewrites that would make it green (`StateOf(sampleIndex)` -> `StateAt(worldPoint)`, about
@@ -161,8 +233,5 @@ regenerate the same code-built `.unity` scenes is meaningless textually — rege
 
 ## What to do next
 
-1. Move the `StateOf(sampleIndex)` -> `StateAt(worldPoint)` test rewrites out of stage 6 (now ~11 tests with all four flags on)
-   and do them now (~26 tests, about an hour). Until then neither flag can be turned on.
-2. Turn both flags on, re-run both suites, re-capture `docs/refactor-compare/`.
-3. ~~Decide on `docs/stage1-fix3-WIP.patch`~~ done: reworked version landed (see above).
-4. Then stages 4, 5 and 6 in that order; stage 4 depends on stage 2.
+See "Stage 6 — still to do" near the top. The visibility accuracy patch has landed
+(see "Known gap" above). Stage 5 (levels as data) is still open.

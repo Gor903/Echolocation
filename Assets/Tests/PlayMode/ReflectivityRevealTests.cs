@@ -10,12 +10,16 @@ namespace EchoLocation.Tests
     // Step 2 of the hotel-corridor work: a fully-absorbing wall must never
     // reveal at all; a partially-reflective wall still reveals, but with a
     // measurably lower reveal strength than a fully-reflective one.
+    // Stage 6: probes SurfaceMemoryGpu.StateAt/BrightnessAt at points every
+    // 0.25 m along each wall instead of the CPU SurfaceMemory's sample
+    // indices; BrightnessAt is reflectivity x the hold/fade curve, the same
+    // product the shader draws.
     public class ReflectivityRevealTests
     {
-        private GameObject _roomGo, _waveGo, _memGo, _schedGo, _audioGo, _playerGo;
+        private GameObject _roomGo, _waveGo, _gpuGo, _schedGo, _audioGo, _playerGo;
         private RoomBuilder _room;
         private WaveSystem _wave;
-        private SurfaceMemory _mem;
+        private SurfaceMemoryGpu _gpu;
         private EchoScheduler _sched;
         private EchoAudio _audio;
         private TuningAsset _tuning;
@@ -42,18 +46,11 @@ namespace EchoLocation.Tests
         public IEnumerator SetUp()
         {
             _tuning = ScriptableObject.CreateInstance<TuningAsset>();
-            _tuning.sampleSpacing = 0.25f;
             _tuning.waveSpeed = WaveSpeed;
             _tuning.lifeSeconds = LifeSeconds;
             _tuning.bounceKeep = BounceKeep;
             _tuning.holdSeconds = 4f;
             _tuning.fadeSeconds = 3f;
-            // Isolate reflectivity's effect on reveal strength from the
-            // concave-corner interference gain (step 1 feature) - with depth
-            // 0 the gain is always exactly 1, so RevealStrengthOf reads back
-            // the sample's own reflectivity directly.
-            _tuning.interferenceDepth = 0f;
-            _tuning.interferenceRevealFloor = 0f;
 
             _roomGo = new GameObject("TestRoom", typeof(RoomBuilder));
             _room = _roomGo.GetComponent<RoomBuilder>();
@@ -67,13 +64,14 @@ namespace EchoLocation.Tests
             _wave.tuning = _tuning;
             _wave.room = _room;
 
-            var mat = new Material(Shader.Find("Sprites/Default"));
-            _memGo = new GameObject("TestMem", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
-            _mem = _memGo.GetComponent<SurfaceMemory>();
-            _mem.tuning = _tuning;
-            _mem.room = _room;
-            _mem.material = mat;
-            _mem.Initialize();
+            var placeholderMat = new Material(Shader.Find("Sprites/Default"));
+            _gpuGo = new GameObject("TestSurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
+            _gpu = _gpuGo.GetComponent<SurfaceMemoryGpu>();
+            _gpu.tuning = _tuning;
+            _gpu.room = _room;
+            _gpu.revealMaterial = placeholderMat;
+            _gpu.trailMaterial = placeholderMat;
+            _gpu.Initialize();
 
             // EchoAudio.Awake() reads tuning immediately, and
             // EchoScheduler.Awake() immediately subscribes to waveSystem -
@@ -97,7 +95,7 @@ namespace EchoLocation.Tests
             _sched.tuning = _tuning;
             _sched.room = _room;
             _sched.waveSystem = _wave;
-            _sched.surfaceMemory = _mem;
+            _sched.surfaceMemoryGpu = _gpu;
             _sched.echoAudio = _audio;
             _sched.player = _playerGo.transform;
             _schedGo.SetActive(true);
@@ -112,7 +110,7 @@ namespace EchoLocation.Tests
             ClockDriver.EchoClock.Manual = false;
             Object.Destroy(_roomGo);
             Object.Destroy(_waveGo);
-            Object.Destroy(_memGo);
+            Object.Destroy(_gpuGo);
             Object.Destroy(_schedGo);
             Object.Destroy(_audioGo);
             Object.Destroy(_playerGo);
@@ -126,32 +124,12 @@ namespace EchoLocation.Tests
             yield return null;
             _wave.EmitVoice(at);
             yield return null;
-            DebugSeams.AdvanceClock(6f);
+            // Every echo that can come back at all is home within
+            // 2 * reach / waveSpeed (~1.1 s here); 2 s lets them all arrive
+            // while still well inside holdSeconds (4), so a lit point reads
+            // at its full hold brightness - reflectivity x 1.
+            DebugSeams.AdvanceClock(2f);
             for (int i = 0; i < 40; i++) yield return null;
-        }
-
-        // margin trims both ends: the exact corner vertex at t=0/t=len is
-        // shared with the adjacent (different-reflectivity) edge - it's
-        // that NEXT edge's own sample, not this one's, since
-        // RoomBuilder.AddPolygonSamplesWithCorners subdivides [a, b) and
-        // excludes the far endpoint. Trimming keeps this helper from
-        // accidentally picking up a neighbouring wall's corner sample.
-        private System.Collections.Generic.List<int> SamplesOnSegment(Vector2 a, Vector2 b, float margin = 0.1f, float tol = 0.05f)
-        {
-            var result = new System.Collections.Generic.List<int>();
-            var dir = b - a;
-            float len = dir.magnitude;
-            var dirN = dir / len;
-            for (int i = 0; i < _room.Samples.Count; i++)
-            {
-                var p = _room.Samples.Positions[i];
-                var toP = p - a;
-                float along = Vector2.Dot(toP, dirN);
-                if (along < margin || along > len - margin) continue;
-                var closest = a + dirN * Mathf.Clamp(along, 0f, len);
-                if (Vector2.Distance(p, closest) <= tol) result.Add(i);
-            }
-            return result;
         }
 
         [UnityTest]
@@ -159,18 +137,18 @@ namespace EchoLocation.Tests
         {
             yield return VoiceAndDrain(FullReflectivityRoomCentre);
 
-            var wallSamples = SamplesOnSegment(FullWallLeft, FullWallRight);
-            Assert.Greater(wallSamples.Count, 0, "vacuity guard");
+            var probes = RevealProbe.PointsOn(FullWallLeft, FullWallRight);
+            Assert.Greater(probes.Count, 0, "vacuity guard");
 
             bool anyRevealed = false;
-            foreach (int i in wallSamples)
+            foreach (var p in probes)
             {
-                if (_mem.StateOf(i) == MemoryState.Forgotten) continue;
+                if (_gpu.StateAt(p) == MemoryState.Forgotten) continue;
                 anyRevealed = true;
-                Assert.AreEqual(1f, _mem.RevealStrengthOf(i), 0.05f,
-                    $"sample {i} on the fully-reflective far wall must reveal at full strength");
+                Assert.AreEqual(1f, _gpu.BrightnessAt(p), 0.05f,
+                    $"point {p} on the fully-reflective far wall must reveal at full strength");
             }
-            Assert.IsTrue(anyRevealed, "the fully-reflective wall must reveal at least one sample (control case)");
+            Assert.IsTrue(anyRevealed, "the fully-reflective wall must reveal at least one point (control case)");
         }
 
         [UnityTest]
@@ -178,13 +156,16 @@ namespace EchoLocation.Tests
         {
             yield return VoiceAndDrain(ZeroReflectivityRoomCentre);
 
-            var wallSamples = SamplesOnSegment(ZeroWallLeft, ZeroWallRight);
-            Assert.Greater(wallSamples.Count, 0, "vacuity guard");
+            var probes = RevealProbe.PointsOn(ZeroWallLeft, ZeroWallRight);
+            Assert.Greater(probes.Count, 0, "vacuity guard");
+            Assert.Greater(RevealProbe.CountLit(_gpu, _room), 0,
+                "vacuity guard: the press must light something else in this room, or 'nothing on the far wall' proves nothing");
 
-            foreach (int i in wallSamples)
+            foreach (var p in probes)
             {
-                Assert.AreEqual(MemoryState.Forgotten, _mem.StateOf(i),
-                    $"sample {i} on the fully-absorbing far wall must never reveal");
+                Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(p),
+                    $"point {p} on the fully-absorbing far wall must never reveal");
+                Assert.AreEqual(0f, _gpu.BrightnessAt(p), 1e-5f);
             }
         }
 
@@ -193,20 +174,20 @@ namespace EchoLocation.Tests
         {
             yield return VoiceAndDrain(PartialReflectivityRoomCentre);
 
-            var wallSamples = SamplesOnSegment(PartialWallLeft, PartialWallRight);
-            Assert.Greater(wallSamples.Count, 0, "vacuity guard");
+            var probes = RevealProbe.PointsOn(PartialWallLeft, PartialWallRight);
+            Assert.Greater(probes.Count, 0, "vacuity guard");
 
             bool anyRevealed = false;
-            foreach (int i in wallSamples)
+            foreach (var p in probes)
             {
-                if (_mem.StateOf(i) == MemoryState.Forgotten) continue;
+                if (_gpu.StateAt(p) == MemoryState.Forgotten) continue;
                 anyRevealed = true;
-                float strength = _mem.RevealStrengthOf(i);
+                float strength = _gpu.BrightnessAt(p);
                 Assert.AreEqual(0.2f, strength, 0.05f,
-                    $"sample {i} on the 20%-reflective far wall must reveal at ~0.2 strength");
+                    $"point {p} on the 20%-reflective far wall must reveal at ~0.2 strength");
                 Assert.Less(strength, 1f, "must be measurably lower than the full-reflectivity control case");
             }
-            Assert.IsTrue(anyRevealed, "the 20%-reflective wall must still reveal at least one sample");
+            Assert.IsTrue(anyRevealed, "the 20%-reflective wall must still reveal at least one point");
         }
     }
 }

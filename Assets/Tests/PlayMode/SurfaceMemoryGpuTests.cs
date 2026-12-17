@@ -138,14 +138,16 @@ namespace EchoLocation.Tests
             DebugSeams.AdvanceClock(1f); // well within hold=4, even after the short travel delay
             yield return null;
             Assert.AreEqual(MemoryState.Hold, _gpu.StateAt(PartialWallMidpoint));
-            Assert.AreEqual(1f, _gpu.BrightnessAt(PartialWallMidpoint), 1e-4f);
+            // Full hold brightness times the wall's own 0.2 reflectivity -
+            // the same product SurfaceReveal.shader draws.
+            Assert.AreEqual(0.2f, _gpu.BrightnessAt(PartialWallMidpoint), 1e-4f);
 
             DebugSeams.AdvanceClock(4.5f); // now = pressTime + 5.5s, squarely mid-fade (hold=4, fade=3)
             yield return null;
             Assert.AreEqual(MemoryState.Fade, _gpu.StateAt(PartialWallMidpoint));
             float midBrightness = _gpu.BrightnessAt(PartialWallMidpoint);
             Assert.Greater(midBrightness, 0f);
-            Assert.Less(midBrightness, 1f);
+            Assert.Less(midBrightness, 0.2f);
 
             DebugSeams.AdvanceClock(4.5f); // now = pressTime + 10s, well past hold+fade=7
             yield return null;
@@ -194,6 +196,65 @@ namespace EchoLocation.Tests
             const int trailSlot = 4;
             Assert.IsTrue(MeshContainsPointNear(_gpu.SlotMesh(trailSlot), new Vector2(0f, -4.75f), 0.3f),
                 "the trail mesh must still show press 1's far wall after it has fallen out of the ring");
+        }
+
+        // The trail is rebuilt from the ledger with each chunk as its own
+        // source (distance 0), so the shader's reach clip never applies to
+        // it: anything the ledger holds shows in the trail. A wall that is in
+        // view but beyond echo reach must therefore never be recorded.
+        [UnityTest]
+        public IEnumerator Press_VisibleButOutOfReach_NeverEntersTheLedgerOrTheTrail()
+        {
+            var origin = FullReflectivityRoomCentre;
+            float life = WaveMath.LifeDistance(_tuning.waveSpeed, _tuning.lifeSeconds);
+            float reach = EchoReach.Radius(life, _tuning.bounceKeep);
+
+            var intervals = new List<VisibleInterval>();
+            Visibility.Compute(origin.ToCore(), _room.Segments, life, intervals);
+            var farPoints = new List<Vector2>();
+            foreach (var iv in intervals)
+            {
+                var seg = _room.Segments.All[iv.SegmentId];
+                for (float t = iv.T0; t <= iv.T1; t += 0.02f)
+                {
+                    var p = seg.PointAt(t).ToUnity();
+                    if (Vector2.Distance(origin, p) > reach + 0.1f) farPoints.Add(p);
+                }
+            }
+            Assert.Greater(farPoints.Count, 0, "vacuity guard: some visible wall must lie beyond echo reach from here");
+
+            _gpu.Press(origin, ClockDriver.EchoClock.Now);
+            DebugSeams.AdvanceClock(2f); // every in-reach echo has arrived, still inside hold
+            yield return null;
+
+            foreach (var p in farPoints)
+            {
+                Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(p), $"{p} is beyond echo reach and must not be recorded");
+            }
+
+            var trail = new List<Vector3>();
+            _gpu.SlotMesh(4).GetVertices(trail);
+            Assert.Greater(trail.Count, 0, "vacuity guard: the in-reach walls must be in the trail");
+            foreach (var v in trail)
+            {
+                // + 0.2 m: corner glow vertices sit a small radius off the corner itself.
+                Assert.LessOrEqual(Vector2.Distance(origin, v), reach + 0.2f,
+                    $"trail vertex {v} lies beyond echo reach - the trail would draw a wall the echo never came back from");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Press_ZeroReflectivityWall_NeverEntersTheLedger()
+        {
+            var zeroRoomCentre = new Vector2(13.75f, 3.25f); // top room 2, its far wall is 0.0
+            var zeroWallMidpoint = new Vector2(13.75f, 4.75f);
+            _gpu.Press(zeroRoomCentre, ClockDriver.EchoClock.Now);
+            DebugSeams.AdvanceClock(2f);
+            yield return null;
+
+            Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(zeroWallMidpoint));
+            Assert.AreNotEqual(MemoryState.Forgotten, _gpu.StateAt(new Vector2(11.75f, 3.25f)),
+                "control: the same room's 1.0 side wall, as close, must reveal");
         }
 
         private static bool MeshContainsPointNear(Mesh mesh, Vector2 point, float tolerance)
