@@ -50,6 +50,8 @@ namespace EchoLocation.Game
             player.VoiceBlockedUntil = () => waveSystem.VoiceBlockedUntil;
 
             player.transform.position = room.playerSpawn;
+            var star = player.GetComponent<PlayerStar>();
+            if (star != null) star.ResetTrail();
             cameraRig.target = player.transform;
 
             player.OnVoice += () =>

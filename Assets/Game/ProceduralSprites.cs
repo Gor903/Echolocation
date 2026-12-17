@@ -7,7 +7,8 @@ namespace EchoLocation.Game
     public static class ProceduralSprites
     {
         private static Sprite _circle;
-        private static Sprite _headAndShoulders;
+        private static Sprite _softDot;
+        private static Sprite _softGlow;
 
         public static Sprite Circle(Color color)
         {
@@ -18,35 +19,57 @@ namespace EchoLocation.Game
             return _circle;
         }
 
-        public static Sprite HeadAndShoulders()
+        // The player's bright core: a solid disc with a slightly feathered
+        // rim so it reads as a point of light rather than a hard-edged coin.
+        // 1 world unit across; PlayerStar scales it to size.
+        public static Sprite SoftDot()
         {
-            if (_headAndShoulders != null) return _headAndShoulders;
+            if (_softDot != null) return _softDot;
+            _softDot = MakeRadialSprite(64, r =>
+            {
+                const float solid = 0.75f;
+                if (r <= solid) return 1f;
+                float t = (r - solid) / (1f - solid);
+                return Mathf.Clamp01(1f - t * t * (3f - 2f * t));
+            });
+            return _softDot;
+        }
 
-            const int size = 64;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
-            var head = new Vector2(size * 0.5f, size * 0.68f);
-            float headRadius = size * 0.22f;
-            var shouldersCenter = new Vector2(size * 0.5f, size * 0.12f);
-            float shoulderRadiusX = size * 0.34f;
-            float shoulderRadiusY = size * 0.22f;
+        // The halo around the core: brightest at the centre, fading to
+        // nothing at the edge on a curve, like light scattering around a
+        // star. 1 world unit across; PlayerStar scales it to size.
+        public static Sprite SoftGlow()
+        {
+            if (_softGlow != null) return _softGlow;
+            _softGlow = MakeRadialSprite(128, r =>
+            {
+                float f = Mathf.Clamp01(1f - r);
+                return f * f * f;
+            });
+            return _softGlow;
+        }
 
+        // alphaAt(r): alpha for normalized radius r (0 centre, 1 edge, >1 outside).
+        private static Sprite MakeRadialSprite(int size, System.Func<float, float> alphaAt)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            var center = new Vector2(size * 0.5f, size * 0.5f);
+            float radius = size * 0.5f;
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    var p = new Vector2(x + 0.5f, y + 0.5f);
-                    bool inHead = Vector2.Distance(p, head) <= headRadius;
-                    var d = p - shouldersCenter;
-                    bool inShoulders = d.y >= 0f &&
-                        (d.x * d.x) / (shoulderRadiusX * shoulderRadiusX) +
-                        (d.y * d.y) / (shoulderRadiusY * shoulderRadiusY) <= 1f;
-                    tex.SetPixel(x, y, (inHead || inShoulders) ? Color.white : Color.clear);
+                    float r = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), center) / radius;
+                    float a = r >= 1f ? 0f : alphaAt(r);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
                 }
             }
             tex.Apply();
-
-            _headAndShoulders = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.2f), size);
-            return _headAndShoulders;
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
         }
 
         private static Sprite MakeCircleSprite(int size, Color color)

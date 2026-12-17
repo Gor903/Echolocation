@@ -245,6 +245,33 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
+        public IEnumerator Player_IsDrawnAsPulsingStar_WithTailOfLight_AndNoBodySprite()
+        {
+            var star = _player.GetComponent<PlayerStar>();
+            Assert.IsNotNull(star, "player must be drawn by PlayerStar");
+            Assert.IsNull(_player.GetComponent<SpriteRenderer>(),
+                "the old head-and-shoulders sprite must be gone from the player root");
+            var trail = _player.GetComponent<TrailRenderer>();
+            Assert.IsNotNull(trail, "moving must leave a tail of light");
+            Assert.IsTrue(trail.emitting);
+            Assert.IsNotNull(trail.sharedMaterial, "trail needs a material or it renders magenta");
+
+            var glow = _player.transform.Find("Glow");
+            Assert.IsNotNull(glow);
+            float a = glow.localScale.x;
+            // Sample across more than one pulse period; the halo must change size.
+            float min = a, max = a;
+            for (int i = 0; i < 30; i++)
+            {
+                yield return new WaitForSeconds(0.1f);
+                float s = glow.localScale.x;
+                if (s < min) min = s;
+                if (s > max) max = s;
+            }
+            Assert.Greater(max - min, 0.05f, "the star must visibly pulse");
+        }
+
+        [UnityTest]
         public IEnumerator Voice_RespectsCooldown_SecondPressWithinHalfSecondCreatesNoSecondWave()
         {
             _fakeInput.VoicePressedThisFrame = true;
