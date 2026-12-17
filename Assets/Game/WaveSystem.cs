@@ -87,8 +87,8 @@ namespace EchoLocation.Game
             OnVoiceEmitted?.Invoke(origin, _intervals);
         }
 
-        // Picks at most MaxMirrorFansPerPress visible-and-reflective
-        // intervals (largest reflectivity * visible length first) and builds
+        // Builds up to MaxMirrorFansPerPress strips from the visible-and-
+        // reflective intervals (largest reflectivity * visible length first) and builds
         // each one's reflection strip with Core.MirrorFan: from the stretch
         // of wall the wave touched back into the room, up to the next wall.
         private MirrorWave[] BuildMirrorWaves(Vec2 origin, List<VisibleInterval> intervals, float lifeDistance)
@@ -102,12 +102,14 @@ namespace EchoLocation.Game
             var segments = room.Segments.All;
             candidates.Sort((a, b) => MirrorScore(segments[b.SegmentId], b).CompareTo(MirrorScore(segments[a.SegmentId], a)));
 
-            int count = Mathf.Min(MaxMirrorFansPerPress, candidates.Count);
-            var mirrors = new List<MirrorWave>(count);
+            var mirrors = new List<MirrorWave>(MaxMirrorFansPerPress);
             var wallPts = new List<Vec2>();
             var farPts = new List<Vec2>();
 
-            for (int i = 0; i < count; i++)
+            // A candidate the wave reaches with no budget left to bounce (or
+            // whose strip can't be built) is skipped, and the next best one
+            // takes its place: the cap counts strips made, not tried.
+            for (int i = 0; i < candidates.Count && mirrors.Count < MaxMirrorFansPerPress; i++)
             {
                 var iv = candidates[i];
                 var seg = segments[iv.SegmentId];

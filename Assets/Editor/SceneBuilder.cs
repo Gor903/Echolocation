@@ -268,6 +268,7 @@ namespace EchoLocation.EditorTools
             var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
             var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
             bootstrap.room = room;
+            bootstrap.loadLevel = !path.EndsWith("RevealGatingTest.unity");
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;

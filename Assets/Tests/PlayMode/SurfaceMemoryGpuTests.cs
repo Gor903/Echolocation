@@ -83,10 +83,15 @@ namespace EchoLocation.Tests
             var verts = new List<Vector3>();
             mesh.GetVertices(verts);
             Assert.Greater(verts.Count, 0, "the press produced no geometry at all");
-            Assert.AreEqual(0, verts.Count % 4, "every chunk must emit exactly 4 vertices");
 
-            for (int i = 0; i < verts.Count; i += 4)
+            // Walk the chunks by their own mesh addresses: the mesh also
+            // holds corner-glow fans (PR 12), so it is not one long run of
+            // 4-vertex chunks.
+            Assert.Greater(_gpu.LastPressChunks.Count, 0, "vacuity guard: the press recorded no chunks");
+            foreach (var chunk in _gpu.LastPressChunks)
             {
+                Assert.AreEqual(4, chunk.VertexCount, "every chunk must emit exactly 4 vertices");
+                int i = chunk.VertexStart;
                 // Inner/outer share the wall-space position at each end -
                 // the outward offset is applied in the vertex shader, not
                 // baked into POSITION (plan's §3 mesh layout).
@@ -94,7 +99,7 @@ namespace EchoLocation.Tests
                 Assert.AreEqual(verts[i + 2], verts[i + 3], "end inner/outer must share one position");
                 float chunkLength = Vector3.Distance(verts[i], verts[i + 2]);
                 Assert.LessOrEqual(chunkLength, _tuning.revealChunkMeters + 1e-3f,
-                    $"chunk {i / 4} is {chunkLength:F3}m long, longer than revealChunkMeters");
+                    $"chunk at vertex {i} is {chunkLength:F3}m long, longer than revealChunkMeters");
             }
 
             yield return null;
@@ -296,6 +301,9 @@ namespace EchoLocation.Tests
             _gpu.SlotMesh(_gpu.LastPressSlot).GetVertices(verts);
             var layout = HotelLayout.Default;
 
+            // The glow's radius follows the camera (stripe width in pixels),
+            // which depends on whatever camera and screen the run has.
+            float glowRadius = _tuning.revealStripeWidthPx * CameraRig.WorldPerPixel();
             float farthestOutside = 0f;
             var diagonal = new Vector2(-1f, -1f).normalized; // outside quadrant of that corner
             foreach (var v in verts)
@@ -303,7 +311,7 @@ namespace EchoLocation.Tests
                 var p = (Vector2)v;
                 Assert.IsFalse(StrictlyInside(layout.Points, p, 0.01f), $"glow vertex {p} is inside the room");
                 var rel = p - corner;
-                if (rel.magnitude < 0.5f && Vector2.Dot(rel.normalized, diagonal) > 0.99f)
+                if (rel.magnitude > 1e-4f && rel.magnitude <= glowRadius + 1e-3f && Vector2.Dot(rel.normalized, diagonal) > 0.99f)
                     farthestOutside = Mathf.Max(farthestOutside, rel.magnitude);
             }
             Assert.Greater(farthestOutside, 0f, "the corner must get a glow on the outside diagonal");

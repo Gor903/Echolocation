@@ -15,13 +15,18 @@ namespace EchoLocation.Game
         public PauseOverlay pauseOverlay;
         public TouchUiSource touchUi;
 
+        // Off only in the walls-only RevealGatingTest scene: its tests
+        // check hand-worked numbers for the scene's own heptagon room, so
+        // it must never be swapped for the player's saved level.
+        public bool loadLevel = true;
+
         // The level being played (null if its world file failed to load:
         // then the scene's own RoomBuilder layout is used, as before levels).
         public LevelRunner Level { get; private set; }
 
         public void Start()
         {
-            var level = LevelSession.LoadCurrent();
+            var level = loadLevel ? LevelSession.LoadCurrent() : null;
             room.Level = level;
             room.Build();
 

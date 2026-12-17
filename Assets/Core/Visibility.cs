@@ -709,13 +709,26 @@ namespace EchoLocation.Core
         }
 
         // Same-side test for a CCW-wound triangle (origin, a, b); boundary
-        // counts as inside, matching a point exactly on the near wall.
+        // counts as inside, matching a point exactly on the near wall. The
+        // slack is a distance in metres from each edge's line, not a raw
+        // cross product: a raw slack let a sliver wedge (two sweep hits a
+        // micrometre apart, e.g. straight at a pillar's front vertex) swallow
+        // every point along its ray, right through the pillar to the far
+        // wall. A wedge whose far edge is that short is treated as the ray
+        // itself, up to its far end.
         private static bool PointInTriangle(Vec2 p, Vec2 origin, Vec2 a, Vec2 b)
         {
-            float c1 = Vec2.Cross(a - origin, p - origin);
-            float c2 = Vec2.Cross(b - a, p - a);
-            float c3 = Vec2.Cross(origin - b, p - b);
             const float slack = 1e-5f;
+            float la = (a - origin).Length;
+            float lb = (b - origin).Length;
+            float lab = (b - a).Length;
+            if (lab < 1e-4f || la < 1e-6f || lb < 1e-6f)
+            {
+                return DistanceToSegment(p, origin, la >= lb ? a : b) <= slack;
+            }
+            float c1 = Vec2.Cross(a - origin, p - origin) / la;
+            float c2 = Vec2.Cross(b - a, p - a) / lab;
+            float c3 = Vec2.Cross(origin - b, p - b) / lb;
             bool allNonNeg = c1 >= -slack && c2 >= -slack && c3 >= -slack;
             bool allNonPos = c1 <= slack && c2 <= slack && c3 <= slack;
             return allNonNeg || allNonPos;
