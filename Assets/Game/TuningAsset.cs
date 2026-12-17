@@ -51,10 +51,11 @@ namespace EchoLocation.Game
         // counted from the moment the live hold+fade cycle ends - set at
         // the user's request so an old memory doesn't linger forever.
         public float trailFadeSeconds = 15f;
-        // No-echo walls (reflectivity 0): drawn red, never lit by the
-        // wave, only shown while the player is close (Gor, 17 Dec). Fully
-        // lit within noEchoNearFull metres of the player, fading to nothing
-        // at noEchoNearRadius.
+        // No-echo walls (reflectivity 0): drawn red, never lit by the wave
+        // from afar. A press made close to one lights it as the wave touches
+        // it, then it holds and fades like any wall, with no trail (Gor,
+        // 17 Dec). Full within noEchoNearFull metres of the press point,
+        // fading to nothing at noEchoNearRadius.
         public Color noEchoWallColor = new Color(0.95f, 0.15f, 0.12f, 1f);
         public float noEchoNearFull = 0.5f;
         public float noEchoNearRadius = 1.2f;

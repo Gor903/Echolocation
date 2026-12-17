@@ -45,8 +45,9 @@ Shader "EchoLocation/SurfaceReveal"
             float _GradientDecay;
             float _TrailFloor;
             float _TrailFadeSeconds;
-            // No-echo (red) walls: lit by the player's distance, not the wave.
-            float4 _PlayerPos;
+            // No-echo (red) walls: lit only by a press made close to them.
+            // Last 4 presses: xy = press point, z = press time.
+            float4 _NearPress[4];
             float _NearFull;
             float _NearRadius;
 
@@ -89,13 +90,21 @@ Shader "EchoLocation/SurfaceReveal"
             {
                 float crossFalloff = exp(-_GradientDecay * i.crossT) * step(i.crossT, 0.999);
                 // A no-echo wall (uv0.y = 1, SurfaceMemoryGpu.BuildNoEchoMesh)
-                // never answers the wave: it shows only while the player is
-                // close, full within _NearFull, gone at _NearRadius.
+                // never answers the wave from afar: only a press made close
+                // to it (full within _NearFull, none past _NearRadius) lights
+                // it, as the wave touches it, then holds and fades. No trail.
                 if (i.nearFlag > 0.5)
                 {
-                    float pd = distance(i.wallPos, _PlayerPos.xy);
-                    float closeness = 1 - saturate((pd - _NearFull) / max(_NearRadius - _NearFull, 0.001));
-                    float na = i.color.a * closeness * crossFalloff;
+                    float best = 0;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float pd = distance(i.wallPos, _NearPress[k].xy);
+                        float closeness = 1 - saturate((pd - _NearFull) / max(_NearRadius - _NearFull, 0.001));
+                        float nAge = _EchoTime - (_NearPress[k].z + pd / _WaveSpeed);
+                        float nm = (nAge <= _HoldSeconds) ? 1 : saturate(1 - (nAge - _HoldSeconds) / _FadeSeconds);
+                        best = max(best, closeness * nm * step(0, nAge));
+                    }
+                    float na = i.color.a * best * crossFalloff;
                     clip(na - 0.002);
                     return fixed4(i.color.rgb * na, na);
                 }
