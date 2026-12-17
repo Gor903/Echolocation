@@ -23,7 +23,10 @@ namespace EchoLocation.Core
             InteriorIsLeft = interiorIsLeft;
         }
 
-        public Vec2 Normal => SurfaceSampling.EdgeNormal(A, B, InteriorIsLeft);
+        // Unit normal pointing to the segment's interior side: left of A->B
+        // when InteriorIsLeft (a room wall walked CCW), right of it otherwise
+        // (an object outline, facing out of the object).
+        public Vec2 Normal => InteriorIsLeft ? (B - A).Normalized().Perp() : -(B - A).Normalized().Perp();
         public float Length => Vec2.Distance(A, B);
         public Vec2 PointAt(float t) => Vec2.Lerp(A, B, t);
     }

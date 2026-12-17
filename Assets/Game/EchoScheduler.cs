@@ -17,11 +17,6 @@ namespace EchoLocation.Game
     // press origin's own direct visibility, so findings.txt rule 3 ("a wave
     // that touched one surface and then another must not reveal") holds by
     // construction rather than by a filter.
-    //
-    // Stage 6 deleted the legacy path this used to keep side by side
-    // (useVisibilityGating = false): per-sample reveals from the ray fan's
-    // SampleHits, a facing test and a Physics2D.Raycast occlusion probe per
-    // reveal, and the CPU SurfaceMemory it drove.
     public class EchoScheduler : MonoBehaviour
     {
         public TuningAsset tuning;
@@ -59,7 +54,6 @@ namespace EchoLocation.Game
 
         private readonly List<RevealChunk> _revealChunks = new List<RevealChunk>();
         private readonly List<AudioEvent> _audioEvents = new List<AudioEvent>();
-        private readonly List<VisibleInterval> _scratchIntervals = new List<VisibleInterval>();
         private readonly List<VisibleInterval> _scratchPlayerIntervals = new List<VisibleInterval>();
 
         // The player's own visibility polygon, recomputed only once the
@@ -80,16 +74,15 @@ namespace EchoLocation.Game
             waveSystem.OnVoiceEmitted -= OnVoiceEmitted;
         }
 
-        // The ray fan's SampleHits are ignored: everything here works off
-        // Visibility.Compute from the press origin.
-        private void OnVoiceEmitted(Vector2 origin, WaveSystem.SampleHit[] hits)
+        // intervals: the press origin's own visibility, computed once by WaveSystem.
+        private void OnVoiceEmitted(Vector2 origin, IReadOnlyList<VisibleInterval> intervals)
         {
             float pressTime = ClockDriver.EchoClock.Now;
             float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
 
             if (surfaceMemoryGpu != null)
             {
-                surfaceMemoryGpu.Press(origin, pressTime);
+                surfaceMemoryGpu.Press(origin, pressTime, intervals);
                 foreach (var chunk in surfaceMemoryGpu.LastPressChunks)
                 {
                     // Nothing recorded means nothing drawn (out of reach, or a
@@ -113,8 +106,7 @@ namespace EchoLocation.Game
             // point to the origin (clamped to [T0,T1], not the whole edge -
             // a pillar partly occluding a wall must not pick a point that
             // sits in the occluded part of it).
-            Visibility.Compute(origin.ToCore(), room.Segments, lifeDistance, _scratchIntervals);
-            foreach (var interval in _scratchIntervals)
+            foreach (var interval in intervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
                 var point = ClosestPointOnInterval(segment, interval.T0, interval.T1, origin);

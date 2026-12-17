@@ -4,16 +4,10 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // The wall/object reveal renderer. It replaced the CPU SurfaceMemory
-    // (Stage 2); the useGpuSurfaceMemory flag that picked between the two
-    // is gone since stage 6. Where SurfaceMemory held one
-    // MemoryTimer per sample point and rebuilds its whole strip every
-    // LateUpdate, this component holds no per-point state at all: each
-    // voice press computes the visibility polygon directly (Core.Visibility,
-    // Stage 1), chunks every visible interval into a mesh the SurfaceReveal
-    // shader lights and fades on its own (CPU time never touches
-    // MemoryTimer/MemoryCurve again after the press), and the CPU keeps only
-    // a RevealLedger - the union of everything ever revealed - as the test
+    // The wall/object reveal renderer. It holds no per-point state: each
+    // voice press chunks every visible interval into a mesh the
+    // SurfaceReveal shader lights and fades on its own, and the CPU keeps
+    // only a RevealLedger - the union of everything ever revealed - as the test
     // surface (StateAt/BrightnessAt) and the source for the persistent trail
     // mesh. No LateUpdate: a mesh is only ever rebuilt by Press() itself.
     public class SurfaceMemoryGpu : MonoBehaviour
@@ -127,7 +121,7 @@ namespace EchoLocation.Game
             }
         }
 
-        // Mirrors SurfaceMemory.Initialize(): called once by GameBootstrap
+        // Called once by GameBootstrap
         // after room.Build(), so room.Segments already exists.
         public void Initialize()
         {
@@ -163,10 +157,19 @@ namespace EchoLocation.Game
             return cam != null ? (2f * cam.orthographicSize / Screen.height) : 0.01f;
         }
 
+        // Computes the press origin's visibility itself (tests); the game
+        // passes WaveSystem's intervals to the overload below instead.
         public void Press(Vector2 origin, float pressTime)
         {
+            Visibility.Compute(origin.ToCore(), room.Segments, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds), _scratchIntervals);
+            Press(origin, pressTime, _scratchIntervals);
+        }
+
+        // intervals must come from Visibility.Compute at origin with the
+        // wave's life distance as the radius.
+        public void Press(Vector2 origin, float pressTime, IReadOnlyList<VisibleInterval> intervals)
+        {
             float maxRadius = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-            Visibility.Compute(origin.ToCore(), room.Segments, maxRadius, _scratchIntervals);
             // Same cutoff SurfaceReveal.shader uses for "far" fragments.
             float reachRadius = EchoReach.Radius(maxRadius, tuning.bounceKeep);
 
@@ -180,7 +183,7 @@ namespace EchoLocation.Game
             _tris.Clear();
             _lastPressChunks.Clear();
 
-            foreach (var interval in _scratchIntervals)
+            foreach (var interval in intervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
                 EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot, reachRadius);

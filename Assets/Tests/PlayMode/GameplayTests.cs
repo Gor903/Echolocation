@@ -12,9 +12,6 @@ namespace EchoLocation.Tests
     {
         private PlayerController _player;
         private WaveSystem _waveSystem;
-        // The CPU renderer is still in the code-built scene, switched off,
-        // until SurfaceMemory.cs is deleted - only the material test reads it.
-        private SurfaceMemory _surfaceMemory;
         private SurfaceMemoryGpu _gpu;
         private RoomBuilder _room;
         private EchoScheduler _scheduler;
@@ -29,7 +26,6 @@ namespace EchoLocation.Tests
 
             _player = Object.FindFirstObjectByType<PlayerController>();
             _waveSystem = Object.FindFirstObjectByType<WaveSystem>();
-            _surfaceMemory = Object.FindFirstObjectByType<SurfaceMemory>();
             _gpu = Object.FindFirstObjectByType<SurfaceMemoryGpu>();
             _room = Object.FindFirstObjectByType<RoomBuilder>();
             _scheduler = Object.FindFirstObjectByType<EchoScheduler>();
@@ -58,7 +54,7 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator WaveRendererAndSurfaceMemory_HaveAnAssetBackedMaterial()
+        public IEnumerator WaveAndRevealRenderers_HaveAnAssetBackedMaterial()
         {
             // Regression test for a real device crash: both renderers used
             // to build their material via Shader.Find("Sprites/Default") in
@@ -71,15 +67,13 @@ namespace EchoLocation.Tests
             // fix (a real material asset assigned by SceneBuilder, which
             // Unity's build pipeline always keeps reachable).
             yield return null;
-            var waveRenderer = Object.FindFirstObjectByType<WaveRenderer>();
-            var surfaceMemory = _surfaceMemory;
-
-            Assert.IsNotNull(waveRenderer.material, "WaveRenderer.material was not assigned by SceneBuilder");
-            Assert.IsNotNull(surfaceMemory.material, "SurfaceMemory.material was not assigned by SceneBuilder");
-            Assert.IsNotNull(waveRenderer.GetComponent<MeshRenderer>().sharedMaterial);
-            Assert.IsNotNull(surfaceMemory.GetComponent<MeshRenderer>().sharedMaterial);
+            var waveRendererGpu = Object.FindFirstObjectByType<WaveRendererGpu>();
+            Assert.IsNotNull(waveRendererGpu, "WaveRendererGpu must be in the Gameplay scene");
+            Assert.IsTrue(waveRendererGpu.enabled, "WaveRendererGpu draws the wave and must be enabled");
+            Assert.IsNotNull(waveRendererGpu.material, "WaveRendererGpu.material is not assigned");
+            Assert.IsTrue(waveRendererGpu.material.shader.isSupported, "WaveRing must be supported on this platform");
 #if UNITY_EDITOR
-            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(waveRenderer.material),
+            Assert.IsTrue(UnityEditor.AssetDatabase.Contains(waveRendererGpu.material),
                 "material must be a saved asset, not a Material constructed at runtime");
 #endif
 
@@ -136,13 +130,13 @@ namespace EchoLocation.Tests
             Debug.Log($"Room_SpawnsObjects_PerContractSection2: SpawnedObjects.Count={_room.SpawnedObjects.Count}");
             Assert.GreaterOrEqual(_room.SpawnedObjects.Count, 1);
             Assert.LessOrEqual(_room.SpawnedObjects.Count, _room.tuning.objectCountMax);
-            Assert.Greater(_room.Samples.Count, 0);
+            Assert.Greater(_room.Segments.All.Count, 0);
         }
 
         [UnityTest]
         public IEnumerator SpawnedObjects_HaveNoSpriteRenderer_OnlySurfaceMemoryDrawsThem()
         {
-            // The single-style goal: nothing but SurfaceMemory's gradient
+            // The single-style goal: nothing but SurfaceMemoryGpu's gradient
             // strip may draw a wall or object. RoomBuilder used to also
             // attach an always-invisible SpriteRenderer per object
             // (RoomBuilder.AddSprite, removed) - lock in that it's gone.
@@ -151,7 +145,7 @@ namespace EchoLocation.Tests
             foreach (var go in _room.SpawnedObjects)
             {
                 Assert.IsNull(go.GetComponent<SpriteRenderer>(),
-                    $"{go.name} must have no SpriteRenderer - SurfaceMemory is the only wall/object visual");
+                    $"{go.name} must have no SpriteRenderer - SurfaceMemoryGpu is the only wall/object visual");
             }
         }
 
@@ -218,7 +212,7 @@ namespace EchoLocation.Tests
             yield return null;
 
             Assert.AreEqual(0, room.SpawnedObjects.Count);
-            Assert.Greater(room.Samples.Count, 0); // walls are built regardless of the toggle
+            Assert.Greater(room.Segments.All.Count, 0); // walls are built regardless of the toggle
 
             Object.Destroy(go);
         }
@@ -276,12 +270,12 @@ namespace EchoLocation.Tests
         {
             _fakeInput.VoicePressedThisFrame = true;
             yield return null;
-            int afterFirst = _waveSystem.ActiveWaves.Count;
+            int afterFirst = _waveSystem.ActiveVisibilityWaves.Count;
             Assert.AreEqual(1, afterFirst);
 
             _fakeInput.VoicePressedThisFrame = true; // still within the 0.5s cooldown (clock is manual, frozen)
             yield return null;
-            Assert.AreEqual(afterFirst, _waveSystem.ActiveWaves.Count);
+            Assert.AreEqual(afterFirst, _waveSystem.ActiveVisibilityWaves.Count);
         }
 
         [UnityTest]
@@ -391,197 +385,6 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator ReflectedRay_EndsAtItsTruncatedBudget_NotAtFullLifeDistance()
-        {
-            // Inverted from PrimaryRay_ThatBouncesToTheDrawnCap_StillReachesFullLifeDistance:
-            // that test locked in the old "invisible life-extension tail"
-            // hack (docs/ECHO-WAVE-LIFECYCLE.md phase 1 explicitly removes
-            // it). A once-reflected ray now keeps only bounceKeep of its
-            // remaining budget at the moment it bounces - it must end
-            // strictly short of the wave's full life distance, at exactly
-            // WaveMath.ReflectedEndDistance(hitDistance, life, bounceKeep).
-            //
-            // Forced at the centre of room 0 (cx=0, the 1.0-reflectivity
-            // feature-wall room closest to spawn in HotelLayout.Default):
-            // every wall of this room sits a few metres away, so at least
-            // one of the wave's primary rays is guaranteed to reflect.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(0f, -3.25f));
-            yield return null;
-            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-            yield return null;
-
-            float lifeDistance = WaveMath.LifeDistance(_room.tuning.waveSpeed, _room.tuning.lifeSeconds);
-            var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
-
-            bool foundReflectedRay = false;
-            foreach (var path in wave.Paths)
-            {
-                // A real reflection: origin, first touch, second point (either a further touch or an escape).
-                if (path.BaseBounces != 0 || path.Points.Length != 3) continue;
-                float hitDistance = path.CumulativeDistance[1];
-                float expectedMax = WaveMath.ReflectedEndDistance(hitDistance, lifeDistance, _room.tuning.bounceKeep);
-
-                foundReflectedRay = true;
-                Assert.Less(path.EndDistance, lifeDistance - 1e-3f,
-                    "a reflected ray must end strictly short of the full life distance - no invisible life-extension tail");
-                Assert.LessOrEqual(path.EndDistance, expectedMax + 1e-3f,
-                    "a reflected ray's end must never exceed hitDistance + bounceKeep*(life-hitDistance)");
-            }
-            Assert.IsTrue(foundReflectedRay, "expected at least one real-room primary ray to reflect once for this test to be meaningful");
-        }
-
-        [UnityTest]
-        public IEnumerator ChangingBounceKeep_MovesAReflectedRaysEndDistance()
-        {
-            // docs/ECHO-WAVE-LIFECYCLE.md "Заметки": bounceKeep used to be
-            // dead - changing it in the tuning asset had no effect, because
-            // the reflection budget cut and the drawn alpha attenuation both
-            // used a hardcoded 60% instead. Step 2/5 wire it live: the same
-            // primary ray (same index, same first touch) must end at a
-            // different distance when bounceKeep changes.
-            float originalKeep = _room.tuning.bounceKeep;
-            try
-            {
-                // Same room-0 centre as ReflectedRay_EndsAtItsTruncatedBudget_NotAtFullLifeDistance above.
-                DebugSeams.ForcePlayerAt(_player, new Vector2(0f, -3.25f));
-                yield return null;
-
-                _room.tuning.bounceKeep = 0.6f;
-                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-                yield return null;
-                var pathsAtSixty = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1].Paths;
-
-                int reflectedIndex = -1;
-                for (int i = 0; i < pathsAtSixty.Length; i++)
-                {
-                    if (pathsAtSixty[i].BaseBounces == 0 && pathsAtSixty[i].Points.Length == 3)
-                    {
-                        reflectedIndex = i;
-                        break;
-                    }
-                }
-                Assert.GreaterOrEqual(reflectedIndex, 0, "expected at least one reflected primary ray for this test to be meaningful");
-                float endAtSixty = pathsAtSixty[reflectedIndex].EndDistance;
-
-                _room.tuning.bounceKeep = 0.2f;
-                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-                yield return null;
-                var pathsAtTwenty = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1].Paths;
-                float endAtTwenty = pathsAtTwenty[reflectedIndex].EndDistance;
-
-                Assert.AreNotEqual(endAtSixty, endAtTwenty,
-                    "the same primary ray must end at a different distance once bounceKeep actually changes its reflected budget");
-                Assert.Less(endAtTwenty, endAtSixty,
-                    "a smaller bounceKeep must keep less of the reflected budget, ending the ray sooner");
-            }
-            finally
-            {
-                _room.tuning.bounceKeep = originalKeep;
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator Reflections_AreNeverSecondOrder()
-        {
-            // docs/ECHO-WAVE-LIFECYCLE.md phase 1 rule Б: only the first,
-            // not-yet-reflected segment may ever reflect. No path in the
-            // real room may carry more than one bounce / more than 3 points
-            // (origin, first touch, second point).
-            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-            yield return null;
-
-            var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
-            foreach (var path in wave.Paths)
-            {
-                Assert.LessOrEqual(path.Points.Length, 3,
-                    "no path may have more than one bounce (origin + 2 segment endpoints)");
-            }
-        }
-
-        [Test]
-        public void TuningAsset_ToCore_ClampsMaxDrawnBounces_ToAtMostOne()
-        {
-            var asset = ScriptableObject.CreateInstance<TuningAsset>();
-            asset.maxDrawnBounces = 5;
-            var core = asset.ToCore();
-            Assert.LessOrEqual(core.MaxDrawnBounces, 1,
-                "only two values are meaningful now - a direct echo (0) or a single reflection (1)");
-            Object.DestroyImmediate(asset);
-        }
-
-        [Test]
-        public void TuningAsset_ToCore_ClampsMaxDrawnBounces_NeverBelowZero()
-        {
-            var asset = ScriptableObject.CreateInstance<TuningAsset>();
-            asset.maxDrawnBounces = -3;
-            var core = asset.ToCore();
-            Assert.GreaterOrEqual(core.MaxDrawnBounces, 0);
-            Object.DestroyImmediate(asset);
-        }
-
-        [UnityTest]
-        public IEnumerator Split_IsLeftAsAHardCutoff_NoFanRaysSeeded()
-        {
-            // docs/ECHO-WAVE-LIFECYCLE.md phase 1 "corner" section: once the
-            // exact corner edge is found by bisection, that's it - no fan of
-            // extra rays is seeded into the shadow side, and no ray is ever
-            // cast from a corner vertex with a non-zero prefix distance
-            // (that "virtual origin partway along the path" shape is now
-            // reserved for step 4's mirror-image sources, cast from the
-            // player's own mirror position, not from a room vertex).
-            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-            yield return null;
-
-            var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
-            foreach (var path in wave.Paths)
-            {
-                Assert.AreEqual(0f, path.CumulativeDistance[0], 1e-4f,
-                    "no path may originate partway along its own length (a seeded fan vertex) - every ray starts at distance 0 from its own origin");
-            }
-        }
-
-        [UnityTest]
-        public IEnumerator Wave_VisualLifeDistance_CoversTheSlowestPendingReveal()
-        {
-            // The wave's visual presence (WaveRenderer) must stay on screen,
-            // fading, until the round trip for everything it touched has had
-            // time to complete - not hard-cut at the one-way lifeDistance
-            // while reveals for surfaces past the room's midpoint are still
-            // pending. See docs/CONTRACT.md's reveal formula and the task's
-            // measured root cause (lifeDistance/waveSpeed is routinely
-            // shorter than (outbound + straightReturn)/waveSpeed).
-            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-            yield return null;
-
-            float lifeDistance = WaveMath.LifeDistance(_room.tuning.waveSpeed, _room.tuning.lifeSeconds);
-            var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
-
-            Assert.GreaterOrEqual(wave.VisualLifeDistance, lifeDistance - 1e-3f,
-                "visual life distance must never be shorter than the physical one-way life distance");
-
-            // Reflect into EchoScheduler's private reveal queue to find the
-            // real worst-case round trip this press actually scheduled
-            // (RevealAt = press + 2 * distance / waveSpeed per chunk), and
-            // confirm VisualLifeDistance covers it.
-            float pressTime = ClockDriver.EchoClock.Now;
-            var chunksField = typeof(EchoScheduler).GetField("_revealChunks",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var chunks = (System.Collections.IList)chunksField.GetValue(_scheduler);
-            Assert.Greater(chunks.Count, 0, "expected at least one pending reveal after a voice press");
-
-            float maxRoundTrip = 0f;
-            foreach (var item in chunks)
-            {
-                float revealAt = (float)item.GetType().GetField("RevealAt").GetValue(item);
-                float roundTrip = (revealAt - pressTime) * _room.tuning.waveSpeed;
-                if (roundTrip > maxRoundTrip) maxRoundTrip = roundTrip;
-            }
-
-            Assert.GreaterOrEqual(wave.VisualLifeDistance, maxRoundTrip - 1e-2f,
-                "VisualLifeDistance must cover the worst-case round trip among this press's scheduled reveals");
-        }
-
-        [UnityTest]
         public IEnumerator Player_StopsAtWall_AndDoesNotTunnelThrough()
         {
             // Drive the player hard toward the corridor's own bottom wall
@@ -605,15 +408,15 @@ namespace EchoLocation.Tests
         {
             _fakeInput.VoicePressedThisFrame = true;
             yield return null;
-            Assert.AreEqual(1, _waveSystem.ActiveWaves.Count);
-            float startTime = _waveSystem.ActiveWaves[0].StartTime;
+            Assert.AreEqual(1, _waveSystem.ActiveVisibilityWaves.Count);
+            float startTime = _waveSystem.ActiveVisibilityWaves[0].StartTime;
 
             DebugSeams.AdvanceClock(1f); // mid-wave: well short of visual end + gap
             yield return null;
 
-            Assert.AreEqual(1, _waveSystem.ActiveWaves.Count,
+            Assert.AreEqual(1, _waveSystem.ActiveVisibilityWaves.Count,
                 "a press while the wave is still running must not start a second wave");
-            Assert.AreEqual(startTime, _waveSystem.ActiveWaves[0].StartTime);
+            Assert.AreEqual(startTime, _waveSystem.ActiveVisibilityWaves[0].StartTime);
         }
 
         [UnityTest]
@@ -621,21 +424,20 @@ namespace EchoLocation.Tests
         {
             _fakeInput.VoicePressedThisFrame = true;
             yield return null;
-            var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
+            var wave = _waveSystem.ActiveVisibilityWaves[_waveSystem.ActiveVisibilityWaves.Count - 1];
             float startTime = wave.StartTime;
 
-            float waitSeconds = WaveMath.VisualEndDistance(wave.VisualLifeDistance)
-                / _room.tuning.waveSpeed + _room.tuning.voiceCooldown + 0.1f;
+            float waitSeconds = _room.tuning.lifeSeconds + _room.tuning.voiceCooldown + 0.1f;
             DebugSeams.AdvanceClock(waitSeconds);
             yield return null;
 
-            Assert.AreEqual(1, _waveSystem.ActiveWaves.Count, "the faded wave must be pruned and a new one started");
-            Assert.AreNotEqual(startTime, _waveSystem.ActiveWaves[0].StartTime,
+            Assert.AreEqual(1, _waveSystem.ActiveVisibilityWaves.Count, "the faded wave must be pruned and a new one started");
+            Assert.AreNotEqual(startTime, _waveSystem.ActiveVisibilityWaves[0].StartTime,
                 "a press after the wave has fully faded plus the cooldown gap must start a new wave");
         }
 
         [UnityTest]
-        public IEnumerator ExpiredWave_IsPruned_FromActiveWaves()
+        public IEnumerator ExpiredWave_IsPruned_FromActiveVisibilityWaves()
         {
             _fakeInput.VoicePressedThisFrame = true;
             yield return null;
@@ -646,64 +448,13 @@ namespace EchoLocation.Tests
             // whether PlayerController.Update runs before WaveSystem.Update.
             _fakeInput.VoicePressedThisFrame = false;
 
-            var wave = _waveSystem.ActiveWaves[_waveSystem.ActiveWaves.Count - 1];
+            var wave = _waveSystem.ActiveVisibilityWaves[_waveSystem.ActiveVisibilityWaves.Count - 1];
 
-            float waitSeconds = WaveMath.VisualEndDistance(wave.VisualLifeDistance)
-                / _room.tuning.waveSpeed + 0.1f;
+            float waitSeconds = _room.tuning.lifeSeconds + 0.1f;
             DebugSeams.AdvanceClock(waitSeconds);
             yield return null; // let WaveSystem.Update() prune it
 
-            Assert.AreEqual(0, _waveSystem.ActiveWaves.Count);
-        }
-
-        [UnityTest]
-        public IEnumerator Wave_IsNeverEvictedWhileStillVisible()
-        {
-            Assert.AreEqual(1, _room.tuning.maxConcurrentWaves,
-                "findings.txt rule 6 requires one wave at a time");
-
-            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-            yield return null;
-            Assert.AreEqual(1, _waveSystem.ActiveWaves.Count);
-
-            DebugSeams.AdvanceClock(0.5f);
-            yield return null;
-
-            Assert.LessOrEqual(_waveSystem.ActiveWaves.Count, 1);
-        }
-
-        [UnityTest]
-        public IEnumerator ConcaveCorner_ProducesBothConstructiveAndDestructiveSamples()
-        {
-            // Room 0's own far-wall corner at (-2,-4.75) (an ordinary,
-            // acoustically concave 90-degree room corner per
-            // Interference.IsConcaveVertex - see
-            // docs/ECHO-WAVE-LIFECYCLE.md phase 1 "the reverse case"), both
-            // adjacent edges at reflectivity 1.0 (room 0 is HotelLayout's
-            // feature-wall==1.0 room, closest to spawn) - produces both
-            // gain > 1 (constructive) and gain < 1 (destructive) samples on
-            // the two walls meeting there.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-1.5f, -3.25f));
-            yield return null;
-
-            WaveSystem.SampleHit[] captured = null;
-            void Capture(Vector2 origin, WaveSystem.SampleHit[] hits) => captured = hits;
-            _waveSystem.OnVoiceEmitted += Capture;
-            try
-            {
-                DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-                yield return null;
-            }
-            finally
-            {
-                _waveSystem.OnVoiceEmitted -= Capture;
-            }
-
-            Assert.IsNotNull(captured);
-            Assert.IsTrue(System.Array.Exists(captured, h => h.InterferenceGain > 1.01f),
-                "expected at least one clearly constructive (gain > 1) sample near the concave corner");
-            Assert.IsTrue(System.Array.Exists(captured, h => h.InterferenceGain < 0.99f),
-                "expected at least one clearly destructive (gain < 1) sample near the concave corner");
+            Assert.AreEqual(0, _waveSystem.ActiveVisibilityWaves.Count);
         }
 
         [UnityTest]

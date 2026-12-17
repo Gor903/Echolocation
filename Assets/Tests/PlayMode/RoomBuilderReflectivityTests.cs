@@ -15,8 +15,6 @@ namespace EchoLocation.Tests
         private static TuningAsset NewTuning()
         {
             var tuning = ScriptableObject.CreateInstance<TuningAsset>();
-            tuning.sampleSpacing = 0.25f;
-            tuning.objectCountMin = 5;
             tuning.objectCountMax = 8;
             return tuning;
         }
@@ -59,40 +57,6 @@ namespace EchoLocation.Tests
             }
             Assert.AreEqual(5, belowOne);
             CollectionAssert.AreEqual(HotelLayout.Default.EdgeReflectivity, (float[])new System.Collections.Generic.List<float>(room.WallEdgeReflectivity).ToArray());
-
-            Object.Destroy(go);
-            Object.Destroy(tuning);
-        }
-
-        [UnityTest]
-        public System.Collections.IEnumerator ReflectivityAt_HotelCorridor_KnownZeroWall_IsZero_NormalWall_IsOne()
-        {
-            var tuning = NewTuning();
-            var go = new GameObject("R", typeof(RoomBuilder));
-            var room = go.GetComponent<RoomBuilder>();
-            room.tuning = tuning;
-            room.layout = LayoutKind.HotelCorridor;
-            room.spawnObjects = false;
-            room.Build();
-            yield return null;
-
-            var wallCollider = go.GetComponentInChildren<EdgeCollider2D>();
-            Assert.IsNotNull(wallCollider);
-
-            // Top room index 2 (cx=13.75) carries the 0% feature wall at
-            // y=4.75, x in [11.75,15.75] - see HotelLayout.Build's room/top
-            // reflectivity assignment order.
-            float zeroRefl = room.ReflectivityAt(wallCollider, new Vector2(13.75f, 4.75f));
-            Assert.AreEqual(0f, zeroRefl, 1e-3f);
-
-            // Bottom room index 0 (cx=0) keeps the default 1.0 far wall at
-            // y=-4.75, x in [-2,2].
-            float normalRefl = room.ReflectivityAt(wallCollider, new Vector2(0f, -4.75f));
-            Assert.AreEqual(1f, normalRefl, 1e-3f);
-
-            // Any non-wall collider (or none) always resolves to 1f - object
-            // material reflectivity is handled separately via EchoAudio.
-            Assert.AreEqual(1f, room.ReflectivityAt(null, Vector2.zero), 1e-6f);
 
             Object.Destroy(go);
             Object.Destroy(tuning);

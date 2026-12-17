@@ -10,8 +10,7 @@ using EchoLocation.Game;
 namespace EchoLocation.Tests
 {
     // findings.txt (Gor's 12 Dec playtest notes) checked in the running
-    // game with Tuning.asset's flags as shipped (useGpuSurfaceMemory,
-    // useGpuWaveRenderer, useVisibilityGating all on). RevealGatingTest is
+    // game with Tuning.asset as shipped. RevealGatingTest is
     // the walls-only heptagon the notes were written in: A(-3,-3) B(3,-3)
     // C(3,1) D(1,1) E(1,3) F(-1,3) G(-3,1). The engine-free geometry behind
     // these lives in EditMode/PlaytestFindingsTests.cs.
@@ -55,12 +54,9 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator Precondition_FlagsUnderTestAreOn()
+        public IEnumerator Precondition_SceneCarriesSurfaceMemoryGpu()
         {
             yield return null;
-            Assert.IsTrue(_tuning.useGpuWaveRenderer, "Tuning.asset useGpuWaveRenderer");
-            // useGpuSurfaceMemory / useVisibilityGating are not named here on
-            // purpose: refactor stage 6 deletes those flags (always on).
             Assert.IsNotNull(_memory, "RevealGatingTest must carry SurfaceMemoryGpu");
         }
 

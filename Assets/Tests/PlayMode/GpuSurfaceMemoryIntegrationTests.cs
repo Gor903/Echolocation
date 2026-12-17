@@ -52,9 +52,6 @@ namespace EchoLocation.Tests
             Assert.IsNotNull(waveSystem);
             Assert.IsNotNull(surfaceMemoryGpu);
             Assert.IsTrue(surfaceMemoryGpu.enabled, "SurfaceMemoryGpu must be enabled");
-            var cpuMemory = Object.FindFirstObjectByType<SurfaceMemory>();
-            if (cpuMemory != null)
-                Assert.IsFalse(cpuMemory.enabled, "the legacy CPU SurfaceMemory must stay switched off");
 
             // player.OnVoice is the real voice button's own entry point:
             // GameBootstrap -> WaveSystem.EmitVoice -> EchoScheduler ->

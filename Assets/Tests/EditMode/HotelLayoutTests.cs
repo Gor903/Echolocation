@@ -78,7 +78,7 @@ namespace EchoLocation.Tests
         [Test]
         public void DoorOpening_IsWiderThanThePlayer()
         {
-            // TuningData.PlayerRadius default is 0.3f - the door must clear
+            // TuningAsset.playerRadius default is 0.3f - the door must clear
             // the player's full diameter plus a comfortable margin.
             const float playerRadius = 0.3f;
             var spec = HotelLayoutSpec.Default;

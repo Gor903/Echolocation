@@ -130,5 +130,44 @@ namespace EchoLocation.Tests
                 Assert.AreEqual(1.25f, far[i].Y, 0.02f, $"ray from wall {wall[i].X} ended at {far[i].X},{far[i].Y}");
             }
         }
+
+        [Test]
+        public void MirrorSource_AcrossAnAxisAlignedWall_ReflectsThePerpendicularComponentOnly()
+        {
+            var source = new Vec2(2, 3);
+            var edgePoint = new Vec2(0, 0);
+            var normal = new Vec2(0, 1);
+
+            var mirror = MirrorFan.MirrorSource(source, edgePoint, normal);
+
+            Assert.AreEqual(source.X, mirror.X, 1e-4f, "the component parallel to the wall must be unchanged");
+            Assert.AreEqual(-source.Y, mirror.Y, 1e-4f, "the perpendicular component must flip across the wall");
+        }
+
+        [Test]
+        public void MirrorSource_PathLength_EqualsIncidentPlusReflected()
+        {
+            // Symmetric setup on a y=0 wall: source S above, target X on the
+            // same side, both at height 3, 4 apart horizontally. The
+            // straight line from the mirror image to X crosses the wall at
+            // the true specular reflection point; the mirror-image theorem
+            // says |mirror - X| must equal the real bounced path length
+            // |S - P| + |P - X|.
+            var source = new Vec2(0, 3);
+            var edgePoint = new Vec2(0, 0);
+            var normal = new Vec2(0, 1);
+            var target = new Vec2(4, 3);
+
+            var mirror = MirrorFan.MirrorSource(source, edgePoint, normal);
+
+            // Find where segment (mirror -> target) crosses the wall line y=0.
+            float t = (0f - mirror.Y) / (target.Y - mirror.Y);
+            var specular = Vec2.Lerp(mirror, target, t);
+
+            float bouncedPath = Vec2.Distance(source, specular) + Vec2.Distance(specular, target);
+            float mirrorPath = Vec2.Distance(mirror, target);
+
+            Assert.AreEqual(mirrorPath, bouncedPath, 1e-3f);
+        }
     }
 }

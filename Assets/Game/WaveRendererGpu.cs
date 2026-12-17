@@ -4,23 +4,19 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // Stage 3 of the visibility-polygon refactor: the GPU twin of
-    // WaveRenderer. Builds one triangle fan mesh (direct + mirrors) only
-    // when a new voice press changes WaveSystem.ActiveVisibilityWaves -
-    // never once per frame - then every frame just updates the shader's
-    // global uniforms so the ring animation plays in the fragment shader
-    // instead of being re-walked on the CPU. Mutually exclusive with
-    // WaveRenderer via TuningAsset.useGpuWaveRenderer; GameBootstrap enables
-    // exactly one of the pair.
+    // Draws the wave rings: builds one triangle fan mesh (direct + mirror
+    // strips) only when a new voice press changes
+    // WaveSystem.ActiveVisibilityWaves - never once per frame - then every
+    // frame just updates the shader's global uniforms so the ring animation
+    // plays in the fragment shader.
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     public class WaveRendererGpu : MonoBehaviour
     {
         public TuningAsset tuning;
         public WaveSystem waveSystem;
 
-        // Assigned by SceneBuilder from Assets/Materials/WaveRing.mat - see
-        // WaveRenderer.material's comment: never Shader.Find at runtime,
-        // a release build strips any shader with no serialized reference.
+        // Assets/Materials/WaveRing.mat - never Shader.Find at runtime: a
+        // release build strips any shader with no serialized reference.
         public Material material;
 
         private Mesh _mesh;
@@ -137,7 +133,7 @@ namespace EchoLocation.Game
 
             Shader.SetGlobalFloat("_EchoTime", ClockDriver.EchoClock.Now);
             Shader.SetGlobalFloat("_WaveSpeed", tuning.waveSpeed);
-            Shader.SetGlobalFloat("_RingSpacingWorld", waveSystem.PixelsToWorldRingSpacing());
+            Shader.SetGlobalFloat("_RingSpacingWorld", tuning.ringSpacingPx * WorldPerPixel());
             Shader.SetGlobalFloat("_HalfWidthWorld", halfWidthWorld);
             Shader.SetGlobalFloat("_LifeDistance", lifeDistance);
             Shader.SetGlobalFloat("_FadeStart", tuning.distanceFadeStart);

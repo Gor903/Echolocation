@@ -19,6 +19,11 @@ namespace EchoLocation.Core
     // unrelated extra wave instead of the wave coming back.
     public static class MirrorFan
     {
+        // The source's mirror image across the line through edgePoint with
+        // unit normal edgeNormal.
+        public static Vec2 MirrorSource(Vec2 source, Vec2 edgePoint, Vec2 edgeNormal)
+            => source - edgeNormal * (2f * Vec2.Dot(source - edgePoint, edgeNormal));
+
         private const float Epsilon = 1e-4f;
         private const float WindowInset = 1e-3f;
         private const float EndpointNudge = 1e-4f;
@@ -35,7 +40,7 @@ namespace EchoLocation.Core
             farPoints.Clear();
             var wall = segments.All[wallId];
             var n = wall.Normal; // points into the room
-            source = Interference.MirrorSource(origin, wall.A, n);
+            source = MirrorSource(origin, wall.A, n);
 
             // Occluders: every other segment, cut to the room side of W's line.
             var lines = new List<Segment>();
