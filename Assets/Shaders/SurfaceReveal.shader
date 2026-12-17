@@ -82,14 +82,27 @@ Shader "EchoLocation/SurfaceReveal"
             fixed4 frag(v2f i) : SV_Target
             {
                 float d = distance(i.wallPos, i.src);
-                clip(_LifeDistance * _BounceKeep / (1 + _BounceKeep) - d);
-                float revealTime = i.tPress + 2 * d / _WaveSpeed;
+                // Beyond echo reach (SurfaceMemoryGpu.EchoReachRadius) no
+                // echo comes back, so the wall gets no bright echo glow -
+                // but it still lights at the dim trail level the moment the
+                // outgoing wave touches each point (d / speed, one way), so
+                // it sweeps in with the wave instead of popping in chunk by
+                // chunk later (Gor, 17 Dec). The trail is drawn with each
+                // chunk as its own source (d = 0), so it is never "far".
+                float far = step(_LifeDistance * _BounceKeep / (1 + _BounceKeep), d) * (1 - _TrailMode);
+                float revealTime = i.tPress + lerp(2, 1, far) * d / _WaveSpeed;
                 float age = _EchoTime - revealTime;
                 clip(age);
                 float m = (age <= _HoldSeconds) ? 1 : saturate(1 - (age - _HoldSeconds) / _FadeSeconds);
                 float trailAge = age - (_HoldSeconds + _FadeSeconds);
                 float trailFade = saturate(1 - trailAge / max(_TrailFadeSeconds, 0.001));
+                // A far wall's touch light matches the trail exactly (floor
+                // level for hold+fade, then the trail's own fade), so the
+                // trail quad that later takes over draws the same value.
+                float farAge = _EchoTime - revealTime;
+                float farFade = saturate(1 - (farAge - (_HoldSeconds + _FadeSeconds)) / max(_TrailFadeSeconds, 0.001));
                 m = lerp(m, _TrailFloor * trailFade, _TrailMode);
+                m = lerp(m, _TrailFloor * farFade, far);
                 float crossFalloff = exp(-_GradientDecay * i.crossT) * step(i.crossT, 0.999);
                 float a = i.color.a * i.refl * m * crossFalloff;
                 clip(a - 0.002);
