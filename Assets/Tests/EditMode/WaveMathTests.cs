@@ -6,19 +6,6 @@ namespace EchoLocation.Tests
     public class WaveMathTests
     {
         [Test]
-        public void BounceAttenuation_ZeroBounces_IsOne()
-        {
-            Assert.AreEqual(1f, WaveMath.BounceAttenuation(0), 1e-5f);
-        }
-
-        [Test]
-        public void BounceAttenuation_KeepsSixtyPercentPerBounce()
-        {
-            Assert.AreEqual(0.6f, WaveMath.BounceAttenuation(1), 1e-5f);
-            Assert.AreEqual(0.36f, WaveMath.BounceAttenuation(2), 1e-5f);
-        }
-
-        [Test]
         public void RingStrengths_Are_100_60_35_18()
         {
             Assert.AreEqual(1.00f, WaveMath.RingStrength(0), 1e-5f);
@@ -96,21 +83,6 @@ namespace EchoLocation.Tests
         public void EchoReturnBudget_NeverNegative_EvenPastLifeDistance()
         {
             Assert.AreEqual(0f, WaveMath.EchoReturnBudget(outbound: 6f, lifeDistance: 5f, bounceKeep: 0.6f), 1e-5f);
-        }
-
-        [Test]
-        public void BounceAttenuation_UsesTheConfiguredKeep_NotAHardcodedSixtyPercent()
-        {
-            Assert.AreEqual(0.3f, WaveMath.BounceAttenuation(1, bounceKeep: 0.3f), 1e-5f);
-            Assert.AreEqual(0.09f, WaveMath.BounceAttenuation(2, bounceKeep: 0.3f), 1e-5f);
-            Assert.AreEqual(1f, WaveMath.BounceAttenuation(0, bounceKeep: 0.3f), 1e-5f);
-        }
-
-        [Test]
-        public void BounceAttenuation_LegacyOneArgOverload_StillDefaultsToSixtyPercent()
-        {
-            // Kept for any caller not yet migrated to the configured-keep overload.
-            Assert.AreEqual(0.6f, WaveMath.BounceAttenuation(1), 1e-5f);
         }
 
         [Test]

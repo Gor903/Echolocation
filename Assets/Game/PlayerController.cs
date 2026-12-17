@@ -11,6 +11,8 @@ namespace EchoLocation.Game
 
         private Rigidbody2D _rb;
         private VoiceCooldown _cooldown;
+        private readonly RaycastHit2D[] _castHits = new RaycastHit2D[4];
+        private ContactFilter2D _contactFilter;
         private float _lastBumpAt = -999f;
         public AudioSource bumpAudio;
 
@@ -40,6 +42,7 @@ namespace EchoLocation.Game
             }
 
             _cooldown = new VoiceCooldown(tuning.voiceCooldown);
+            _contactFilter = SurfacesFilter();
 
             if (InputSource == null)
             {
@@ -54,8 +57,8 @@ namespace EchoLocation.Game
             var delta = axis * tuning.moveSpeed * Time.fixedDeltaTime;
 
             var target = _rb.position + delta;
-            var hits = new RaycastHit2D[4];
-            int count = _rb.Cast(delta.normalized, GetContactFilter(), hits, delta.magnitude + tuning.playerRadius);
+            var hits = _castHits;
+            int count = _rb.Cast(delta.normalized, _contactFilter, hits, delta.magnitude + tuning.playerRadius);
             bool blocked = false;
             for (int i = 0; i < count; i++)
             {
@@ -72,8 +75,9 @@ namespace EchoLocation.Game
 
         public void Update()
         {
+            if (!InputSource.VoicePressedThisFrame) return;
             float blockedUntil = VoiceBlockedUntil != null ? VoiceBlockedUntil() : float.NegativeInfinity;
-            if (InputSource.VoicePressedThisFrame && _cooldown.TryPress(ClockDriver.EchoClock.Now, blockedUntil))
+            if (_cooldown.TryPress(ClockDriver.EchoClock.Now, blockedUntil))
             {
                 OnVoice?.Invoke();
             }
@@ -86,7 +90,7 @@ namespace EchoLocation.Game
             if (bumpAudio != null) bumpAudio.Play();
         }
 
-        private ContactFilter2D GetContactFilter()
+        private static ContactFilter2D SurfacesFilter()
         {
             var f = new ContactFilter2D();
             f.SetLayerMask(Layers.SurfacesMask);

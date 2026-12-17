@@ -23,6 +23,9 @@ namespace EchoLocation.Game
         public int audioVoiceCap = 16;
         public float distanceFadeStart = 0f;
 
+        // How far a wave travels in its life (metres).
+        public float LifeDistance => WaveMath.LifeDistance(waveSpeed, lifeSeconds);
+
         // Perceptual exponent on the shared visual/audio fade curve so
         // distant echoes don't go silent too fast (one shared fadeStart,
         // see Assets/Core/EchoAudioMath.cs).

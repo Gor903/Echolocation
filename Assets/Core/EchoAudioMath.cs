@@ -3,7 +3,7 @@ using System;
 namespace EchoLocation.Core
 {
     // Volume and low-pass cutoff for a single echo audio cue, driven by
-    // distance and bounce count rather than a full HRTF/material model.
+    // distance rather than a full HRTF/material model.
     public static class EchoAudioMath
     {
         private const float FullBandwidthHz = 18000f;
@@ -14,9 +14,9 @@ namespace EchoLocation.Core
         // a per-voice AudioLowPassFilter driven every echo.
         public static readonly float[] BakedCutoffsHz = { 18000f, 8000f, 3000f, 900f };
 
-        public static float CutoffHz(float distance, float life, int bounces)
+        public static float CutoffHz(float distance, float life)
         {
-            float k = Math.Clamp(0.7f * distance / life + 0.15f * bounces, 0f, 1f);
+            float k = Math.Clamp(0.7f * distance / life, 0f, 1f);
             return FullBandwidthHz + (FloorHz - FullBandwidthHz) * k;
         }
 
@@ -40,24 +40,13 @@ namespace EchoLocation.Core
             return best;
         }
 
-        // fadeStart is threaded in from the same tuning value the visual
-        // fade uses (TuningData.DistanceFadeStart), instead of a hardcoded
-        // 0.6 - see docs/ECHO-WAVE-LIFECYCLE.md's "Заметки" note that audio
-        // and visual used to fade on different curves. audioFadeGamma
-        // applies a perceptual exponent on top of the same curve family so
-        // distant echoes don't go silent too fast (gamma < 1 keeps mid-
-        // distance echoes more audible than the raw linear falloff would).
-        // Stage 4: the interferenceGain parameter this used to carry is
-        // gone - a caller that still wants it (the pre-Stage-4 scheduler
-        // path, until Stage 6 deletes it) pre-multiplies it into
-        // reflectivity itself before calling in; the maths is identical
-        // either way, only the call shape changed.
-        public static float Volume(float baseVolume, int bounces, float travelled, float life, float reflectivity,
-            float fadeStart = 0.6f, float audioFadeGamma = 1f)
+        // fadeStart is the same tuning value the visual ring fade uses, so
+        // audio and picture fade on one curve; audioFadeGamma (< 1) keeps
+        // mid-distance echoes more audible than the raw linear falloff.
+        public static float Volume(float travelled, float life, float reflectivity, float fadeStart, float audioFadeGamma = 1f)
         {
             float falloff = MathF.Pow(WaveMath.DistanceFalloff(travelled, life, fadeStart), audioFadeGamma);
-            float volume = baseVolume * WaveMath.BounceAttenuation(bounces) * falloff * reflectivity;
-            return Math.Clamp(volume, 0f, 1f);
+            return Math.Clamp(falloff * reflectivity, 0f, 1f);
         }
     }
 }

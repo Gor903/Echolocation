@@ -57,9 +57,9 @@ namespace EchoLocation.Core
             }
             var p0 = wall.PointAt(t0);
             var p1 = wall.PointAt(t1);
-            float mid = Angle(Vec2.Lerp(p0, p1, 0.5f) - source);
-            float lo = Rel(Angle(p0 - source), mid);
-            float hi = Rel(Angle(p1 - source), mid);
+            float mid = (Vec2.Lerp(p0, p1, 0.5f) - source).Angle();
+            float lo = Rel((p0 - source).Angle(), mid);
+            float hi = Rel((p1 - source).Angle(), mid);
             if (hi < lo) (lo, hi) = (hi, lo);
             // Pull the window edges a hair inside: exactly at the wall's own
             // end the ray grazes the corner it shares with the next wall,
@@ -74,28 +74,24 @@ namespace EchoLocation.Core
             // change, so the strip between them is exact. At most ~8 mirrors
             // per press and a few dozen walls - cheap, and only per press.
             var angles = new List<float> { lo, hi };
+            var src = source; // out parameters can't be captured
+            void AddAround(Vec2 end)
+            {
+                float r = Rel((end - src).Angle(), mid);
+                if (r - EndpointNudge > lo && r - EndpointNudge < hi) angles.Add(r - EndpointNudge);
+                if (r + EndpointNudge > lo && r + EndpointNudge < hi) angles.Add(r + EndpointNudge);
+            }
             foreach (var l in lines)
             {
-                foreach (var end in new[] { l.A, l.B })
-                {
-                    float r = Rel(Angle(end - source), mid);
-                    foreach (float a in new[] { r - EndpointNudge, r + EndpointNudge })
-                        if (a > lo && a < hi) angles.Add(a);
-                }
+                AddAround(l.A);
+                AddAround(l.B);
             }
             angles.Sort();
 
-            var rays = new List<(float rel, Vec2 far)>();
             foreach (float a in angles)
             {
-                var dir = new Vec2(MathF.Cos(mid + a), MathF.Sin(mid + a));
-                rays.Add((a, source + dir * FirstHit(source, dir, lines, maxRadius)));
-            }
-
-            foreach (var (rel, hit) in rays)
-            {
-                var far = hit;
-                var dir = new Vec2(MathF.Cos(mid + rel), MathF.Sin(mid + rel));
+                var dir = Vec2.FromAngle(mid + a);
+                var far = source + dir * FirstHit(source, dir, lines, maxRadius);
                 float denom = Vec2.Dot(dir, n);
                 if (MathF.Abs(denom) < 1e-9f) continue;
                 float sw = Vec2.Dot(wall.A - source, n) / denom;
@@ -122,8 +118,6 @@ namespace EchoLocation.Core
             }
             return best;
         }
-
-        private static float Angle(Vec2 v) => MathF.Atan2(v.Y, v.X);
 
         private static float Rel(float a, float mid)
         {

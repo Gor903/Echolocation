@@ -27,7 +27,6 @@ namespace EchoLocation.Game
 
         public int MeshRebuildCount { get; private set; }
         public int LastPressSlot { get; private set; } = -1;
-        public int RevealedSegmentCount { get; private set; }
 
         // Stage 4: one entry per chunk the last Press() wrote into the live
         // ring mesh - EchoScheduler's gated path reads this back to know
@@ -39,7 +38,6 @@ namespace EchoLocation.Game
             public readonly int SegmentId;
             public readonly float T0, T1;
             public readonly float RevealTime;
-            public readonly float Distance;
             public readonly int Slot;
             public readonly int VertexStart;
             public readonly int VertexCount;
@@ -49,7 +47,7 @@ namespace EchoLocation.Game
             // nothing for EchoScheduler to suppress later.
             public readonly bool Recorded;
 
-            public ChunkAddress(int segmentId, float t0, float t1, float revealTime, float distance,
+            public ChunkAddress(int segmentId, float t0, float t1, float revealTime,
                 int slot, int vertexStart, int vertexCount, bool recorded)
             {
                 Recorded = recorded;
@@ -57,7 +55,6 @@ namespace EchoLocation.Game
                 T0 = t0;
                 T1 = t1;
                 RevealTime = revealTime;
-                Distance = distance;
                 Slot = slot;
                 VertexStart = vertexStart;
                 VertexCount = vertexCount;
@@ -84,7 +81,14 @@ namespace EchoLocation.Game
         private static readonly int TrailFadeSecondsId = Shader.PropertyToID("_TrailFadeSeconds");
 
         private RevealLedger _ledger;
-        private Slot[] _slots;
+        private Mesh[] _meshes;
+        // Each live slot's vertex colours as last written, so SuppressChunk
+        // can zero one chunk's alpha without reading the mesh back.
+        private List<Color>[] _slotColors;
+        // Per segment: the outward normal of the wall meeting it at A / at B
+        // when that joint is a convex corner (null otherwise). Fixed once the
+        // room is built.
+        private Vector2?[] _convexAtStart, _convexAtEnd;
 
         private readonly List<VisibleInterval> _scratchIntervals = new List<VisibleInterval>();
         private readonly List<Vector3> _verts = new List<Vector3>();
@@ -93,15 +97,12 @@ namespace EchoLocation.Game
         private readonly List<Vector4> _uv1 = new List<Vector4>();
         private readonly List<int> _tris = new List<int>();
 
-        private sealed class Slot
-        {
-            public Mesh Mesh;
-        }
-
         public void Awake()
         {
-            _slots = new Slot[RingSlotCount + 1];
-            for (int i = 0; i < _slots.Length; i++)
+            _meshes = new Mesh[RingSlotCount + 1];
+            _slotColors = new List<Color>[RingSlotCount];
+            for (int i = 0; i < RingSlotCount; i++) _slotColors[i] = new List<Color>();
+            for (int i = 0; i < _meshes.Length; i++)
             {
                 bool isTrail = i == TrailSlot;
                 var go = new GameObject(isTrail ? "Trail" : $"Reveal_{i}", typeof(MeshFilter), typeof(MeshRenderer));
@@ -117,7 +118,7 @@ namespace EchoLocation.Game
                 // pure wasted cost on geometry that never uses them.
                 renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
                 renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-                _slots[i] = new Slot { Mesh = mesh };
+                _meshes[i] = mesh;
             }
         }
 
@@ -127,12 +128,20 @@ namespace EchoLocation.Game
         {
             _ledger = new RevealLedger(room.Segments.All.Count);
             LastPressSlot = -1;
-            RevealedSegmentCount = 0;
+
+            var all = room.Segments.All;
+            _convexAtStart = new Vector2?[all.Count];
+            _convexAtEnd = new Vector2?[all.Count];
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (FindConvexCorner(all[i], atEnd: false, out var outA)) _convexAtStart[i] = outA;
+                if (FindConvexCorner(all[i], atEnd: true, out var outB)) _convexAtEnd[i] = outB;
+            }
         }
 
         // Test/introspection accessor: slots 0..3 are the reveal ring,
         // slot 4 is the trail.
-        public Mesh SlotMesh(int slot) => _slots[slot].Mesh;
+        public Mesh SlotMesh(int slot) => _meshes[slot];
 
         // Pushes this frame's shader globals only - no mesh is touched, so
         // this never moves MeshRebuildCount (that counter is Press()'s own).
@@ -140,28 +149,23 @@ namespace EchoLocation.Game
         {
             Shader.SetGlobalFloat(EchoTimeId, ClockDriver.EchoClock.Now);
             Shader.SetGlobalFloat(WaveSpeedId, tuning.waveSpeed);
-            Shader.SetGlobalFloat(LifeDistanceId, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds));
+            Shader.SetGlobalFloat(LifeDistanceId, tuning.LifeDistance);
             Shader.SetGlobalFloat(BounceKeepId, tuning.bounceKeep);
             Shader.SetGlobalFloat(HoldSecondsId, tuning.holdSeconds);
             Shader.SetGlobalFloat(FadeSecondsId, tuning.fadeSeconds);
             Shader.SetGlobalFloat(StripeWidthPxId, tuning.revealStripeWidthPx);
-            Shader.SetGlobalFloat(WorldPerPixelId, WorldPerPixel());
+            Shader.SetGlobalFloat(WorldPerPixelId, CameraRig.WorldPerPixel());
             Shader.SetGlobalFloat(GradientDecayId, tuning.revealGradientDecay);
             Shader.SetGlobalFloat(TrailFloorId, tuning.trailFloor);
             Shader.SetGlobalFloat(TrailFadeSecondsId, tuning.trailFadeSeconds);
         }
 
-        private float WorldPerPixel()
-        {
-            var cam = Camera.main;
-            return cam != null ? (2f * cam.orthographicSize / Screen.height) : 0.01f;
-        }
 
         // Computes the press origin's visibility itself (tests); the game
         // passes WaveSystem's intervals to the overload below instead.
         public void Press(Vector2 origin, float pressTime)
         {
-            Visibility.Compute(origin.ToCore(), room.Segments, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds), _scratchIntervals);
+            Visibility.Compute(origin.ToCore(), room.Segments, tuning.LifeDistance, _scratchIntervals);
             Press(origin, pressTime, _scratchIntervals);
         }
 
@@ -169,7 +173,7 @@ namespace EchoLocation.Game
         // wave's life distance as the radius.
         public void Press(Vector2 origin, float pressTime, IReadOnlyList<VisibleInterval> intervals)
         {
-            float maxRadius = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+            float maxRadius = tuning.LifeDistance;
             // Same cutoff SurfaceReveal.shader uses for "far" fragments.
             float reachRadius = EchoReach.Radius(maxRadius, tuning.bounceKeep);
 
@@ -189,8 +193,9 @@ namespace EchoLocation.Game
                 EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot, reachRadius);
             }
 
-            WriteMesh(_slots[slot].Mesh);
-            RevealedSegmentCount = CountRevealedSegments();
+            WriteMesh(_meshes[slot]);
+            _slotColors[slot].Clear();
+            _slotColors[slot].AddRange(_colors);
             RebuildTrailMesh();
         }
 
@@ -243,7 +248,6 @@ namespace EchoLocation.Game
         // at a convex corner, with the same falloff, so the outline reads as
         // one unbroken line. A 0.35-width full disc left most of that notch
         // dark (Gor's playtest, 17 Dec: "empty corners").
-        private const float CornerGlowRadiusScale = 1f;
 
         // The ledger records every visible chunk on a surface that reflects
         // at all (RevealGate.PassesReflectivity), in echo reach or not. The
@@ -261,7 +265,7 @@ namespace EchoLocation.Game
             int chunks = ChunkCount(segment, t0, t1);
             var color = ColorFor(segment.MaterialId);
             var outward = (-segment.Normal).ToUnity();
-            float glowRadius = tuning.revealStripeWidthPx * WorldPerPixel() * CornerGlowRadiusScale;
+            float glowRadius = tuning.revealStripeWidthPx * CameraRig.WorldPerPixel();
             for (int i = 0; i < chunks; i++)
             {
                 float cs = t0 + (t1 - t0) * i / chunks;
@@ -270,7 +274,7 @@ namespace EchoLocation.Game
                 var endPos = segment.PointAt(ce).ToUnity();
 
                 int vertexStart = _verts.Count;
-                AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, source, pressTime, segment.Reflectivity);
+                AppendChunkVertices(startPos, endPos, outward, color, source, pressTime, segment.Reflectivity);
 
                 var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
                 float dist = Vector2.Distance(source, mid);
@@ -287,7 +291,7 @@ namespace EchoLocation.Game
 
                 bool recorded = reflects;
                 if (recorded) _ledger.Record(segment.Id, cs, ce, revealTime, pressTime);
-                _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, dist, slot, vertexStart, 4, recorded));
+                _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, slot, vertexStart, 4, recorded));
 
                 // Bridge the line-join gap, but only at a convex wall corner
                 // (interior angle < 180 deg, the ordinary "two walls meet"
@@ -307,12 +311,17 @@ namespace EchoLocation.Game
         // InteriorIsLeft - for a CCW polygon with the interior on the left,
         // a left turn (cross > 0) is convex; interior-on-the-right flips it.
         // No match (a lone open edge) is treated as not worth bridging.
-        private bool IsConvexCorner(Segment segment, bool atEnd) => IsConvexCorner(segment, atEnd, out _);
-
         // otherOutward: the outward (away from the room) normal of the wall
         // that meets this one at the joint - the corner glow fills the
         // outside quadrant between the two walls' outward normals.
         private bool IsConvexCorner(Segment segment, bool atEnd, out Vector2 otherOutward)
+        {
+            var found = (atEnd ? _convexAtEnd : _convexAtStart)[segment.Id];
+            otherOutward = found ?? Vector2.zero;
+            return found.HasValue;
+        }
+
+        private bool FindConvexCorner(Segment segment, bool atEnd, out Vector2 otherOutward)
         {
             otherOutward = Vector2.zero;
             var all = room.Segments.All;
@@ -348,25 +357,19 @@ namespace EchoLocation.Game
         public void SuppressChunk(ChunkAddress chunk)
         {
             SuppressLiveVertices(chunk.Slot, chunk.VertexStart, chunk.VertexCount);
-            if (chunk.Recorded && _ledger.Retract(chunk.SegmentId, chunk.T0, chunk.T1))
-            {
-                RevealedSegmentCount = CountRevealedSegments();
-                RebuildTrailMesh();
-            }
+            if (chunk.Recorded && _ledger.Retract(chunk.SegmentId, chunk.T0, chunk.T1)) RebuildTrailMesh();
         }
 
         private void SuppressLiveVertices(int slot, int vertexStart, int vertexCount)
         {
-            var mesh = _slots[slot].Mesh;
-            var colors = new List<Color>();
-            mesh.GetColors(colors);
+            var colors = _slotColors[slot];
             int end = Mathf.Min(vertexStart + vertexCount, colors.Count);
             for (int i = vertexStart; i < end; i++)
             {
                 var c = colors[i];
                 colors[i] = new Color(c.r, c.g, c.b, 0f);
             }
-            mesh.SetColors(colors);
+            _meshes[slot].SetColors(colors);
         }
 
         // Trail strip: rebuilt from the ledger, which accumulates reveals
@@ -381,7 +384,7 @@ namespace EchoLocation.Game
             int chunks = ChunkCount(segment, t0, t1);
             var color = ColorFor(segment.MaterialId);
             var outward = (-segment.Normal).ToUnity();
-            float glowRadius = tuning.revealStripeWidthPx * WorldPerPixel() * CornerGlowRadiusScale;
+            float glowRadius = tuning.revealStripeWidthPx * CameraRig.WorldPerPixel();
             for (int i = 0; i < chunks; i++)
             {
                 float cs = t0 + (t1 - t0) * i / chunks;
@@ -389,7 +392,7 @@ namespace EchoLocation.Game
                 var startPos = segment.PointAt(cs).ToUnity();
                 var endPos = segment.PointAt(ce).ToUnity();
                 var selfSource = segment.PointAt((cs + ce) * 0.5f).ToUnity();
-                AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, selfSource, revealTime, segment.Reflectivity);
+                AppendChunkVertices(startPos, endPos, outward, color, selfSource, revealTime, segment.Reflectivity);
                 if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false, out var otherOutA))
                     AppendCornerGlow(startPos, outward, otherOutA, color, startPos, revealTime, segment.Reflectivity, glowRadius);
                 if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true, out var otherOutB))
@@ -397,11 +400,11 @@ namespace EchoLocation.Game
             }
         }
 
-        private void AppendChunkVertices(Vector2 start, Vector2 end, Vector2 outward, Color color, float gate,
+        private void AppendChunkVertices(Vector2 start, Vector2 end, Vector2 outward, Color color,
             Vector2 source, float tPress, float reflectivity)
         {
             int baseIndex = _verts.Count;
-            var c = new Color(color.r, color.g, color.b, gate);
+            var c = new Color(color.r, color.g, color.b, 1f);
             var uv1 = new Vector4(source.x, source.y, tPress, reflectivity);
 
             _verts.Add(new Vector3(start.x, start.y, 0f)); // start, inner (crossT 0)
@@ -495,7 +498,7 @@ namespace EchoLocation.Game
                 }
             }
 
-            WriteMesh(_slots[TrailSlot].Mesh);
+            WriteMesh(_meshes[TrailSlot]);
         }
 
         private void WriteMesh(Mesh mesh)
@@ -510,15 +513,6 @@ namespace EchoLocation.Game
             MeshRebuildCount++;
         }
 
-        private int CountRevealedSegments()
-        {
-            int count = 0;
-            foreach (var segment in room.Segments.All)
-            {
-                if (_ledger.IntervalCount(segment.Id) > 0) count++;
-            }
-            return count;
-        }
 
         // rgb for the COLOR channel: tuning.revealColor for a wall edge
         // (materialId 0), the EchoAudio material table's hue otherwise -

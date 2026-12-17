@@ -29,6 +29,15 @@ namespace EchoLocation.Core
         public Vec2 Normal => InteriorIsLeft ? (B - A).Normalized().Perp() : -(B - A).Normalized().Perp();
         public float Length => Vec2.Distance(A, B);
         public Vec2 PointAt(float t) => Vec2.Lerp(A, B, t);
+
+        // Parameter of the point on [t0, t1] of this segment closest to p.
+        public float ClosestT(Vec2 p, float t0 = 0f, float t1 = 1f)
+        {
+            var ab = B - A;
+            float len2 = Vec2.Dot(ab, ab);
+            float t = len2 < 1e-12f ? t0 : Vec2.Dot(p - A, ab) / len2;
+            return t < t0 ? t0 : (t > t1 ? t1 : t);
+        }
     }
 
     // One closed polygon's worth of segments, before they are flattened and

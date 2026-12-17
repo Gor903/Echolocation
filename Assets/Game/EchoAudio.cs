@@ -65,7 +65,7 @@ namespace EchoLocation.Game
                 src.dopplerLevel = 0f;
                 src.spread = 20f;
                 src.minDistance = 1f;
-                src.maxDistance = Mathf.Max(10f, WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds));
+                src.maxDistance = Mathf.Max(10f, tuning.LifeDistance);
                 src.rolloffMode = AudioRolloffMode.Linear;
                 src.clip = _clipVariants[0];
                 _pool[i] = src;
@@ -108,9 +108,12 @@ namespace EchoLocation.Game
 
             int variantCount = Mathf.Clamp(tuning.clipVariantCount, 1, EchoAudioMath.BakedCutoffsHz.Length);
             _clipVariants = new AudioClip[variantCount];
+            // Synthesize the echo once (its reverb is the expensive part);
+            // each variant is a low-passed copy of it.
+            var echo = EchoSounds.Echo(sound, SampleRate);
             for (int v = 0; v < variantCount; v++)
             {
-                _clipVariants[v] = BuildEchoClip(sound, EchoAudioMath.BakedCutoffsHz[v]);
+                _clipVariants[v] = BuildEchoClip(sound, echo, EchoAudioMath.BakedCutoffsHz[v]);
             }
             _ownVoiceClip = BuildCallClip(sound);
         }
@@ -122,20 +125,13 @@ namespace EchoLocation.Game
             _ownVoiceSource.Play();
         }
 
-        // reflectivity is now always resolved by the caller (the real
-        // per-edge value for a wall, EchoAudio.ReflectivityOf(materialId)
-        // for an object edge) instead of being looked up here purely from
-        // materialId - a wall's audio volume can no longer disagree with
-        // its visual reveal strength.
-        public void TriggerEcho(Vector2 position, int bounces, float distance, int materialId, float reflectivity, float interferenceGain = 1f)
+        // reflectivity is the surface's own (the per-edge value for a wall,
+        // ReflectivityOf(materialId) for an object), the same value its
+        // visual reveal uses.
+        public void TriggerEcho(Vector2 position, float distance, int materialId, float reflectivity)
         {
-            float life = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-            // One shared fadeStart with the visual fade (docs/ECHO-WAVE-LIFECYCLE.md
-            // "Заметки": audio used to fade on a different curve than the
-            // ring), with a perceptual gamma on top so distant echoes don't
-            // go silent too fast - see Assets/Core/EchoAudioMath.cs.
-            float volume = EchoAudioMath.Volume(baseVolume: 1f, bounces, distance, life, reflectivity * interferenceGain,
-                tuning.distanceFadeStart, tuning.audioFadeGamma);
+            float life = tuning.LifeDistance;
+            float volume = EchoAudioMath.Volume(distance, life, reflectivity, tuning.distanceFadeStart, tuning.audioFadeGamma);
             if (volume < 0.01f) return;
 
             int slot = FindVoiceSlot(volume);
@@ -145,7 +141,7 @@ namespace EchoLocation.Game
             src.transform.position = position;
             src.pitch = MaterialPitch[Mathf.Clamp(materialId, 0, MaterialPitch.Length - 1)];
             src.volume = Mathf.Clamp01(volume);
-            float cutoffHz = EchoAudioMath.CutoffHz(distance, life, bounces);
+            float cutoffHz = EchoAudioMath.CutoffHz(distance, life);
             src.clip = _clipVariants[EchoAudioMath.ClipVariant(cutoffHz, _clipVariants.Length)];
             src.Play();
             EventsPlayed++;
@@ -178,13 +174,12 @@ namespace EchoLocation.Game
             return clip;
         }
 
-        // Stage 4: the per-distance low-pass is baked into each echo clip,
-        // once per cutoff in BakedCutoffsHz, instead of a live
-        // AudioLowPassFilter per voice; far/bounced echoes get the
-        // lower-cutoff variants and so sound duller.
-        private static AudioClip BuildEchoClip(EchoSound sound, float cutoffHz)
+        // The per-distance low-pass is baked into each echo clip, once per
+        // cutoff in BakedCutoffsHz, instead of a live AudioLowPassFilter per
+        // voice; far echoes get the lower-cutoff variants and sound duller.
+        private static AudioClip BuildEchoClip(EchoSound sound, float[] echo, float cutoffHz)
         {
-            var data = EchoSounds.Echo(sound, SampleRate);
+            var data = (float[])echo.Clone();
             EchoSounds.LowPass(data, cutoffHz, SampleRate);
             var clip = AudioClip.Create($"EchoReturn_{sound}_{cutoffHz:F0}Hz", data.Length, 1, SampleRate, false);
             clip.SetData(data, 0);
