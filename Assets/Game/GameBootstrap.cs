@@ -34,6 +34,12 @@ namespace EchoLocation.Game
             // work too.
             player.InputSource = new CombinedInputSource(touchUi, player.InputSource ?? new InputSystemSource());
             player.VoiceBlockedUntil = () => waveSystem.VoiceBlockedUntil;
+            if (touchUi != null)
+            {
+                SonarStyle.TouchControls(touchUi.joystickBackground, touchUi.joystickKnob,
+                    touchUi.voiceButtonTrigger != null ? touchUi.voiceButtonTrigger.gameObject : null,
+                    touchUi.pauseButtonTrigger != null ? touchUi.pauseButtonTrigger.gameObject : null);
+            }
 
             player.transform.position = room.playerSpawn;
             var star = player.GetComponent<PlayerStar>();

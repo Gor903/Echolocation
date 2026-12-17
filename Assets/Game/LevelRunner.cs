@@ -14,8 +14,6 @@ namespace EchoLocation.Game
     {
         private const float TitleSeconds = 4f;
         private const float TitleFadeSeconds = 1f;
-        private static readonly Color StarOn = new Color(1f, 0.85f, 0.35f, 1f);
-        private static readonly Color StarOff = new Color(1f, 1f, 1f, 0.15f);
 
         private LevelData _level;
         private PlayerController _player;
@@ -33,19 +31,22 @@ namespace EchoLocation.Game
         private float[] _plateOpenUntil;
         private AudioSource _sfx;
         private Text _keyCounter;
-        private Text _deathText;
         private Image _deathFlash;
         private float _diedAt = -1f;
+        private bool _gameOverShown;
+        // The red flash plays this long before the game-over screen shows.
+        private const float DeathFlashSeconds = 0.5f;
+        // Without menu buttons to copy (tests), restart on our own after this.
         private const float DeathRestartSeconds = 1.6f;
         // Player centre within this of a red edge = touching it (the
         // collider stops the player about one frame's step from a wall).
         private const float TouchMargin = 0.06f;
         // ...and within this of a door, holding its key, opens it.
         private const float DoorReach = 0.15f;
-        private Font _font;
         private RectTransform _uiRoot;
 
         private Text _waveCounter;
+        private Text _hudLevel;
         private Text _title;
         private Text _hint;
         private float _startedAt;
@@ -82,19 +83,26 @@ namespace EchoLocation.Game
             _startedAt = Time.unscaledTime;
 
             _uiRoot = pause != null && pause.panel != null ? pause.panel.transform.parent as RectTransform : null;
-            _font = pause != null && pause.resumeText != null ? pause.resumeText.font : null;
-            if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (_uiRoot == null) return; // no UI in this scene (tests)
 
-            _waveCounter = MakeText(_uiRoot, "WaveCounter", new Vector2(0.5f, 1f), new Vector2(0f, -55f), new Vector2(700f, 70f), 40, new Color(1f, 1f, 1f, 0.75f));
+            // HUD: level top-left, keys under it, waves top-centre. The big
+            // title and the hint show at the start and fade out.
             int number = LevelSession.ForcedLevelId == null ? LevelSession.CurrentIndex + 1 : 0;
-            _title = MakeText(_uiRoot, "LevelTitle", new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(1400f, 90f), 56, Color.white);
-            _title.text = number > 0 ? Strings.Format(StringKey.LevelTitle, number, level.Name) : level.Name;
-            _hint = MakeText(_uiRoot, "LevelHint", new Vector2(0.5f, 1f), new Vector2(0f, -225f), new Vector2(1600f, 70f), 36, new Color(1f, 1f, 1f, 0.8f));
+            _hudLevel = SonarStyle.MakeText(_uiRoot, "HudLevel", new Vector2(0f, 1f), new Vector2(50f, -50f), new Vector2(1000f, 50f), TextAnchor.MiddleLeft);
+            SonarStyle.Label(_hudLevel, SonarStyle.LabelFontSize, SonarStyle.Ink);
+            _hudLevel.text = SonarStyle.Caps(number > 0 ? Strings.Format(StringKey.HudLevel, number, level.Name) : level.Name);
+            _waveCounter = SonarStyle.MakeText(_uiRoot, "WaveCounter", new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(500f, 50f));
+            SonarStyle.Label(_waveCounter, SonarStyle.LabelFontSize, SonarStyle.Echo);
+            _title = SonarStyle.MakeText(_uiRoot, "LevelTitle", new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1600f, 90f));
+            SonarStyle.Title(_title, 56, SonarStyle.Ink, 0.3f);
+            _title.text = SonarStyle.Caps(number > 0 ? Strings.Format(StringKey.LevelTitle, number, level.Name) : level.Name);
+            _hint = SonarStyle.MakeText(_uiRoot, "LevelHint", new Vector2(0.5f, 1f), new Vector2(0f, -265f), new Vector2(1600f, 60f));
+            SonarStyle.Label(_hint, 30, SonarStyle.Muted, 0f);
             _hint.text = level.Hint;
             if (level.Keys.Count > 0)
             {
-                _keyCounter = MakeText(_uiRoot, "KeyCounter", new Vector2(0.5f, 1f), new Vector2(0f, -105f), new Vector2(700f, 60f), 34, EchoAudio.DoorColor);
+                _keyCounter = SonarStyle.MakeText(_uiRoot, "KeyCounter", new Vector2(0f, 1f), new Vector2(50f, -100f), new Vector2(600f, 50f), TextAnchor.MiddleLeft);
+                SonarStyle.Label(_keyCounter, SonarStyle.LabelFontSize, SonarStyle.Gold);
             }
             _deathFlash = new GameObject("DeathFlash", typeof(RectTransform)).AddComponent<Image>();
             var flashRect = _deathFlash.rectTransform;
@@ -104,25 +112,23 @@ namespace EchoLocation.Game
             flashRect.offsetMin = Vector2.zero;
             flashRect.offsetMax = Vector2.zero;
             _deathFlash.sprite = ProceduralSprites.White();
-            _deathFlash.color = new Color(0.8f, 0.05f, 0.05f, 0f);
+            _deathFlash.color = new Color(SonarStyle.Red.r, SonarStyle.Red.g, SonarStyle.Red.b, 0f);
             _deathFlash.raycastTarget = false;
-            _deathText = MakeText(_uiRoot, "DeathText", new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1400f, 100f), 60, new Color(1f, 1f, 1f, 0f));
             // Keep the HUD under the pause panel so pausing covers it.
             int panelIndex = pause.panel.transform.GetSiblingIndex();
-            foreach (var t in new Graphic[] { _hint, _title, _waveCounter, _keyCounter, _deathFlash, _deathText })
+            foreach (var t in new Graphic[] { _hint, _title, _hudLevel, _waveCounter, _keyCounter, _deathFlash })
                 if (t != null) t.transform.SetSiblingIndex(panelIndex);
             RefreshCounter();
 
             if (pause.resumeButton != null)
             {
-                var restart = CloneButton(pause.resumeButton, pause.resumeButton.transform.parent,
-                    pause.resumeButton.GetComponent<RectTransform>().anchoredPosition + new Vector2(0f, 120f),
-                    Strings.Get(StringKey.RestartLevel));
+                var restart = CloneButton(pause.resumeButton, pause.resumeButton.transform.parent);
                 restart.onClick.AddListener(() =>
                 {
                     pause.Resume();
                     Reload();
                 });
+                pause.AddRestart(restart);
             }
         }
 
@@ -150,9 +156,14 @@ namespace EchoLocation.Game
             if (Dead)
             {
                 float t = Time.unscaledTime - _diedAt;
-                if (_deathFlash != null) _deathFlash.color = new Color(0.8f, 0.05f, 0.05f, 0.55f * Mathf.Clamp01(1f - t / DeathRestartSeconds) + 0.15f);
-                SetAlpha(_deathText, 1f);
-                if (t >= DeathRestartSeconds) Reload();
+                if (_deathFlash != null) _deathFlash.color = new Color(SonarStyle.Red.r, SonarStyle.Red.g, SonarStyle.Red.b, 0.5f * Mathf.Clamp01(1f - t / DeathFlashSeconds));
+                bool canShowPanel = _uiRoot != null && _pause != null && _pause.resumeButton != null;
+                if (canShowPanel && !_gameOverShown && t >= DeathFlashSeconds)
+                {
+                    _gameOverShown = true;
+                    ShowGameOverPanel();
+                }
+                if (!canShowPanel && t >= DeathRestartSeconds) Reload();
                 return;
             }
             if (Completed || _player == null) return;
@@ -240,8 +251,7 @@ namespace EchoLocation.Game
             _diedAt = Time.unscaledTime;
             _player.enabled = false;
             Play(Sfx.Death);
-            if (_deathText != null) _deathText.text = Strings.Get(StringKey.TouchedRed);
-            Debug.Log($"Level {_level.Id}: touched red, restarting");
+            Debug.Log($"Level {_level.Id}: touched red");
         }
 
         private static float DistanceToLoop(Vec2[] loop, Vec2 p)
@@ -316,49 +326,75 @@ namespace EchoLocation.Game
             if (_uiRoot != null) ShowCompletePanel(stars);
         }
 
+        // Game over (touched red): SIGNAL LOST / RED IS DEADLY over a dark
+        // red panel, with TRY AGAIN and QUIT TO MENU.
+        private void ShowGameOverPanel()
+        {
+            var panel = SonarStyle.MakePanel(_uiRoot, "GameOverPanel", SonarStyle.RedGround);
+            var label = SonarStyle.MakeText(panel, "SignalLost", new Vector2(0.5f, 0.5f), new Vector2(0f, 140f), new Vector2(1200f, 50f));
+            SonarStyle.Label(label, 30, SonarStyle.Red);
+            label.text = SonarStyle.Caps(Strings.Get(StringKey.SignalLost));
+            var title = SonarStyle.MakeText(panel, "Title", new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1600f, 110f));
+            SonarStyle.Title(title, 70, SonarStyle.Red);
+            title.text = SonarStyle.Caps(Strings.Get(StringKey.RedIsDeadly));
+            int number = LevelSession.ForcedLevelId == null ? LevelSession.CurrentIndex + 1 : 0;
+            var detail = SonarStyle.MakeText(panel, "Detail", new Vector2(0.5f, 0.5f), new Vector2(0f, -25f), new Vector2(1600f, 50f));
+            SonarStyle.Label(detail, SonarStyle.LabelFontSize, SonarStyle.Muted);
+            detail.text = SonarStyle.Caps(number > 0 ? Strings.Format(StringKey.TouchedRedOnLevel, number) : Strings.Get(StringKey.TouchedRed));
+
+            var retry = CloneButton(_pause.resumeButton, panel);
+            SonarStyle.StyleButton(retry, SonarStyle.Kind.Danger, Strings.Get(StringKey.TryAgain), 455f, new Vector2(-211f, -160f));
+            retry.onClick.AddListener(Reload);
+            var menu = CloneButton(_pause.resumeButton, panel);
+            SonarStyle.StyleButton(menu, SonarStyle.Kind.Secondary, Strings.Get(StringKey.PauseQuit), 455f, new Vector2(276f, -160f));
+            menu.onClick.AddListener(ToMenu);
+        }
+
+        // Level complete: level name, LEVEL COMPLETE, stars, waves used and
+        // the three-star target, then NEXT LEVEL / RETRY / MENU.
         private void ShowCompletePanel(int stars)
         {
-            var panel = new GameObject("LevelCompletePanel", typeof(RectTransform));
-            var rect = panel.GetComponent<RectTransform>();
-            rect.SetParent(_uiRoot, false);
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            var bg = panel.AddComponent<Image>();
-            bg.sprite = ProceduralSprites.White();
-            bg.color = new Color(0f, 0f, 0f, 0.8f);
-            rect.SetAsLastSibling();
-
+            var rect = SonarStyle.MakePanel(_uiRoot, "LevelCompletePanel", SonarStyle.Overlay);
             bool last = LevelSession.IsLast;
-            var title = MakeText(rect, "Title", new Vector2(0.5f, 0.5f), new Vector2(0f, 260f), new Vector2(1400f, 110f), 72, Color.white);
-            title.text = Strings.Get(last ? StringKey.AllLevelsComplete : StringKey.LevelComplete);
+            int number = LevelSession.ForcedLevelId == null ? LevelSession.CurrentIndex + 1 : 0;
 
-            for (int i = 0; i < 3; i++)
-            {
-                var star = new GameObject($"Star{i + 1}", typeof(RectTransform));
-                var sr = star.GetComponent<RectTransform>();
-                sr.SetParent(rect, false);
-                sr.anchoredPosition = new Vector2((i - 1) * 160f, 120f);
-                sr.sizeDelta = new Vector2(140f, 140f);
-                var img = star.AddComponent<Image>();
-                img.sprite = ProceduralSprites.Star();
-                img.color = i < stars ? StarOn : StarOff;
-            }
+            var name = SonarStyle.MakeText(rect, "LevelName", new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1600f, 50f));
+            SonarStyle.Label(name, SonarStyle.LabelFontSize, SonarStyle.Muted);
+            name.text = SonarStyle.Caps(number > 0 ? Strings.Format(StringKey.HudLevel, number, _level.Name) : _level.Name);
+            var title = SonarStyle.MakeText(rect, "Title", new Vector2(0.5f, 0.5f), new Vector2(0f, 120f), new Vector2(1700f, 110f));
+            SonarStyle.Title(title, 64, SonarStyle.Ink);
+            title.text = SonarStyle.Caps(Strings.Get(last ? StringKey.AllLevelsComplete : StringKey.LevelComplete));
 
-            var waves = MakeText(rect, "Waves", new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(1000f, 70f), 40, new Color(1f, 1f, 1f, 0.85f));
-            waves.text = Strings.Format(StringKey.WavesUsed, WavesUsed);
+            SonarStyle.Stars(rect, new Vector2(0f, 20f), stars, 92f, 132f);
+
+            var waves = SonarStyle.MakeText(rect, "Waves", new Vector2(0.5f, 0.5f), new Vector2(-30f, -75f), new Vector2(700f, 50f), TextAnchor.MiddleRight);
+            SonarStyle.Label(waves, SonarStyle.LabelFontSize, SonarStyle.Ink);
+            waves.text = SonarStyle.Caps(Strings.Format(StringKey.WavesUsed, WavesUsed));
+            var target = SonarStyle.MakeText(rect, "ThreeStarTarget", new Vector2(0.5f, 0.5f), new Vector2(30f, -75f), new Vector2(700f, 50f), TextAnchor.MiddleLeft);
+            SonarStyle.Label(target, SonarStyle.LabelFontSize, SonarStyle.Muted);
+            target.text = SonarStyle.Caps(Strings.Format(StringKey.ThreeStarsAt, _level.ThreeStarWaves));
 
             if (_pause == null || _pause.resumeButton == null) return;
-            var next = CloneButton(_pause.resumeButton, rect, new Vector2(0f, -130f),
-                Strings.Get(last ? StringKey.PlayAgain : StringKey.NextLevel));
+            const float y = -190f;
+            var next = CloneButton(_pause.resumeButton, rect);
+            SonarStyle.StyleButton(next, SonarStyle.Kind.Primary, Strings.Get(last ? StringKey.PlayAgain : StringKey.NextLevel), 455f, new Vector2(-282f, y));
             next.onClick.AddListener(() =>
             {
                 if (LevelSession.ForcedLevelId == null) LevelSession.CurrentIndex = last ? 0 : LevelSession.CurrentIndex + 1;
                 Reload();
             });
-            var retry = CloneButton(_pause.resumeButton, rect, new Vector2(0f, -250f), Strings.Get(StringKey.Retry));
+            var retry = CloneButton(_pause.resumeButton, rect);
+            SonarStyle.StyleButton(retry, SonarStyle.Kind.Secondary, Strings.Get(StringKey.Retry), 300f, new Vector2(128f, y));
             retry.onClick.AddListener(Reload);
+            var menu = CloneButton(_pause.resumeButton, rect);
+            SonarStyle.StyleButton(menu, SonarStyle.Kind.Plain, Strings.Get(StringKey.Menu), 200f, new Vector2(410f, y));
+            menu.onClick.AddListener(ToMenu);
+        }
+
+        private static void ToMenu()
+        {
+            Time.timeScale = 1f;
+            SceneManager.LoadScene("Start");
         }
 
         private static void Reload()
@@ -380,43 +416,11 @@ namespace EchoLocation.Game
             text.color = new Color(c.r, c.g, c.b, a);
         }
 
-        private Text MakeText(RectTransform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, Color color)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            var rect = go.GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
-            var text = go.AddComponent<Text>();
-            text.font = _font;
-            text.fontSize = fontSize;
-            text.color = color;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        // Same trick as SoundChoiceButton: copy an existing menu button so
-        // it keeps the scene's look, then give it a new label and action.
-        private static Button CloneButton(Button template, Transform parent, Vector2 position, string label)
+        // Same trick as SoundChoiceButton: copy an existing menu button,
+        // drop its actions; the caller styles and places it.
+        private static Button CloneButton(Button template, Transform parent)
         {
             var go = Instantiate(template.gameObject, parent, false);
-            go.name = label + "Button";
-            var rect = go.GetComponent<RectTransform>();
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(Mathf.Max(rect.sizeDelta.x, 400f), rect.sizeDelta.y);
-            var text = go.GetComponentInChildren<Text>();
-            if (text != null)
-            {
-                text.text = label;
-                text.GetComponent<RectTransform>().sizeDelta = rect.sizeDelta;
-            }
             var button = go.GetComponent<Button>();
             button.onClick.RemoveAllListeners();
             return button;
