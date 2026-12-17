@@ -2,16 +2,10 @@ using System;
 
 namespace EchoLocation.Core
 {
-    // Pure numeric rules for the wave: attenuation, lifetime, ring brightness.
+    // Pure numeric rules for the wave: reflection budget, lifetime, ring brightness.
     public static class WaveMath
     {
         private static readonly float[] RingStrengths = { 1.00f, 0.60f, 0.35f, 0.18f };
-
-        // Legacy fixed-keep overload: kept so any caller not yet migrated to
-        // the configured-keep overload below still works unchanged.
-        public static float BounceAttenuation(int bounces) => MathF.Pow(0.6f, bounces);
-
-        public static float BounceAttenuation(int bounces, float bounceKeep) => MathF.Pow(bounceKeep, bounces);
 
         // Rule А of docs/ECHO-WAVE-LIFECYCLE.md: a bounce at hitDistance
         // keeps bounceKeep * reflectivity of the remaining travel

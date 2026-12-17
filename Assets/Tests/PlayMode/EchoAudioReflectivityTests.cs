@@ -41,10 +41,10 @@ namespace EchoLocation.Tests
             go.SetActive(true);
             yield return null;
 
-            audio.TriggerEcho(Vector2.zero, bounces: 0, distance: 3f, materialId: 0, reflectivity: 0f);
+            audio.TriggerEcho(Vector2.zero, distance: 3f, materialId: 0, reflectivity: 0f);
             Assert.AreEqual(0, audio.EventsPlayed, "a fully absorbing wall must never produce an audible echo");
 
-            audio.TriggerEcho(Vector2.zero, bounces: 0, distance: 3f, materialId: 0, reflectivity: 1f);
+            audio.TriggerEcho(Vector2.zero, distance: 3f, materialId: 0, reflectivity: 1f);
             Assert.AreEqual(1, audio.EventsPlayed, "a fully reflective wall at the same distance must still play");
 
             Object.Destroy(go);

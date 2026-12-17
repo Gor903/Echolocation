@@ -168,7 +168,9 @@ namespace EchoLocation.Core
                 YMax = yMax;
             }
 
-            public bool Contains(Vec2 p) => p.X >= XMin && p.X <= XMax && p.Y >= YMin && p.Y <= YMax;
+            // margin grows the rectangle on every side.
+            public bool Contains(Vec2 p, float margin = 0f) =>
+                p.X >= XMin - margin && p.X <= XMax + margin && p.Y >= YMin - margin && p.Y <= YMax + margin;
         }
 
         // Same bottom/top centre formulas as Build - one rectangle per room,

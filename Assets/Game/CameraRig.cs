@@ -10,6 +10,14 @@ namespace EchoLocation.Game
     {
         public Transform target;
 
+        // World units per screen pixel through the main camera, for every
+        // "...Px" tuning value (stripe width, ring width and spacing).
+        public static float WorldPerPixel()
+        {
+            var cam = Camera.main;
+            return cam != null ? (2f * cam.orthographicSize / Screen.height) : 0.01f;
+        }
+
         private Camera _camera;
 
         public void Awake()

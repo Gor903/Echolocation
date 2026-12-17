@@ -29,18 +29,6 @@ namespace EchoLocation.Game
         public EchoAudio echoAudio;
         public Transform player;
 
-        // A chunk's own mesh address lets Update() suppress precisely the
-        // vertices it owns (SurfaceMemoryGpu.SuppressChunk) without touching
-        // anything else that press wrote.
-        private struct RevealChunk
-        {
-            public float RevealAt;
-            public int SegmentId;
-            public float T0, T1;
-            public int MeshSlot, VertexStart, VertexCount;
-            public SurfaceMemoryGpu.ChunkAddress Address;
-        }
-
         private struct AudioEvent
         {
             public float RevealAt;
@@ -52,7 +40,9 @@ namespace EchoLocation.Game
             public float T; // Point's own parameter along that segment
         }
 
-        private readonly List<RevealChunk> _revealChunks = new List<RevealChunk>();
+        // Each chunk's own mesh address lets Update() suppress precisely the
+        // vertices it owns (SurfaceMemoryGpu.SuppressChunk).
+        private readonly List<SurfaceMemoryGpu.ChunkAddress> _revealChunks = new List<SurfaceMemoryGpu.ChunkAddress>();
         private readonly List<AudioEvent> _audioEvents = new List<AudioEvent>();
         private readonly List<VisibleInterval> _scratchPlayerIntervals = new List<VisibleInterval>();
 
@@ -78,28 +68,14 @@ namespace EchoLocation.Game
         private void OnVoiceEmitted(Vector2 origin, IReadOnlyList<VisibleInterval> intervals)
         {
             float pressTime = ClockDriver.EchoClock.Now;
-            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
+            float lifeDistance = tuning.LifeDistance;
 
-            if (surfaceMemoryGpu != null)
+            surfaceMemoryGpu.Press(origin, pressTime, intervals);
+            foreach (var chunk in surfaceMemoryGpu.LastPressChunks)
             {
-                surfaceMemoryGpu.Press(origin, pressTime, intervals);
-                foreach (var chunk in surfaceMemoryGpu.LastPressChunks)
-                {
-                    // Nothing recorded means nothing drawn (out of reach, or a
-                    // surface that reflects nothing): nothing to suppress later.
-                    if (!chunk.Recorded) continue;
-                    _revealChunks.Add(new RevealChunk
-                    {
-                        RevealAt = chunk.RevealTime,
-                        SegmentId = chunk.SegmentId,
-                        T0 = chunk.T0,
-                        T1 = chunk.T1,
-                        MeshSlot = chunk.Slot,
-                        VertexStart = chunk.VertexStart,
-                        VertexCount = chunk.VertexCount,
-                        Address = chunk,
-                    });
-                }
+                // Nothing recorded means nothing drawn (a surface that
+                // reflects nothing): nothing to suppress later.
+                if (chunk.Recorded) _revealChunks.Add(chunk);
             }
 
             // Audio: one candidate per visible interval, at its own closest
@@ -109,11 +85,12 @@ namespace EchoLocation.Game
             foreach (var interval in intervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
-                var point = ClosestPointOnInterval(segment, interval.T0, interval.T1, origin);
+                float t = segment.ClosestT(origin.ToCore(), interval.T0, interval.T1);
+                var point = segment.PointAt(t).ToUnity();
                 float distance = Vector2.Distance(origin, point);
                 if (!RevealGate.EchoReachesPlayer(distance, distance, lifeDistance, tuning.bounceKeep)) continue;
 
-                float returnTime = EchoTiming.ReturnTime(distance, distance, tuning.waveSpeed);
+                float returnTime = EchoTiming.ReturnTime(distance, tuning.waveSpeed);
                 _audioEvents.Add(new AudioEvent
                 {
                     RevealAt = pressTime + returnTime,
@@ -122,27 +99,9 @@ namespace EchoLocation.Game
                     MaterialId = segment.MaterialId,
                     Reflectivity = segment.Reflectivity,
                     SegmentId = interval.SegmentId,
-                    T = ParamOn(segment, point),
+                    T = t,
                 });
             }
-        }
-
-        private static float ParamOn(Segment segment, Vector2 point)
-        {
-            var a = segment.A.ToUnity();
-            var ab = segment.B.ToUnity() - a;
-            float len2 = ab.sqrMagnitude;
-            return len2 < 1e-9f ? 0f : Mathf.Clamp01(Vector2.Dot(point - a, ab) / len2);
-        }
-
-        private static Vector2 ClosestPointOnInterval(Segment segment, float t0, float t1, Vector2 origin)
-        {
-            var a = segment.PointAt(t0).ToUnity();
-            var b = segment.PointAt(t1).ToUnity();
-            var ab = b - a;
-            float len2 = ab.sqrMagnitude;
-            float t = len2 < 1e-9f ? 0f : Vector2.Dot(origin - a, ab) / len2;
-            return a + ab * Mathf.Clamp01(t);
         }
 
         // No Physics2D anywhere here (Scheduler_RevealsAndPlaysEchoes_WithEveryColliderDisabled):
@@ -150,30 +109,34 @@ namespace EchoLocation.Game
         // actually moved, is the entire RevealAt-time gate.
         public void Update()
         {
+            // Nothing pending: no need to keep the player's polygon fresh
+            // (it is only read when an entry comes due).
+            if (_revealChunks.Count == 0 && _audioEvents.Count == 0) return;
+
             float now = ClockDriver.EchoClock.Now;
             RefreshPlayerPolyIfNeeded();
 
             for (int i = _revealChunks.Count - 1; i >= 0; i--)
             {
-                if (_revealChunks[i].RevealAt > now) continue;
-                var entry = _revealChunks[i];
+                var chunk = _revealChunks[i];
+                if (chunk.RevealTime > now) continue;
                 _revealChunks.RemoveAt(i);
 
-                if (surfaceMemoryGpu != null && !SightCheck.Sees(_scratchPlayerIntervals, entry.SegmentId, (entry.T0 + entry.T1) * 0.5f))
+                if (!SightCheck.Sees(_scratchPlayerIntervals, chunk.SegmentId, (chunk.T0 + chunk.T1) * 0.5f))
                 {
-                    surfaceMemoryGpu.SuppressChunk(entry.Address);
+                    surfaceMemoryGpu.SuppressChunk(chunk);
                 }
             }
 
             for (int i = _audioEvents.Count - 1; i >= 0; i--)
             {
-                if (_audioEvents[i].RevealAt > now) continue;
                 var entry = _audioEvents[i];
+                if (entry.RevealAt > now) continue;
                 _audioEvents.RemoveAt(i);
 
                 if (!SightCheck.Sees(_scratchPlayerIntervals, entry.SegmentId, entry.T)) continue;
                 if (!RevealGate.PassesReflectivity(entry.Reflectivity)) continue;
-                echoAudio.TriggerEcho(entry.Point, bounces: 0, entry.Distance, entry.MaterialId, entry.Reflectivity);
+                echoAudio.TriggerEcho(entry.Point, entry.Distance, entry.MaterialId, entry.Reflectivity);
             }
         }
 
@@ -182,8 +145,7 @@ namespace EchoLocation.Game
             var playerPos = (Vector2)player.position;
             if (_playerPolyValid && Vector2.Distance(playerPos, _playerPolyOrigin) <= tuning.playerMoveEpsilon) return;
 
-            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-            Visibility.Compute(playerPos.ToCore(), room.Segments, SightCheck.PlayerRadius(lifeDistance), _scratchPlayerIntervals);
+            Visibility.Compute(playerPos.ToCore(), room.Segments, SightCheck.PlayerRadius(tuning.LifeDistance), _scratchPlayerIntervals);
             _playerPolyOrigin = playerPos;
             _playerPolyValid = true;
         }

@@ -69,12 +69,10 @@ namespace EchoLocation.Game
 
         private readonly List<VisibleInterval> _intervals = new List<VisibleInterval>();
 
-        public float LifeDistance => WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-
         public void EmitVoice(Vector2 origin)
         {
             float now = ClockDriver.EchoClock.Now;
-            float lifeDistance = LifeDistance;
+            float lifeDistance = tuning.LifeDistance;
             var poly = Visibility.Compute(origin.ToCore(), room.Segments, lifeDistance, _intervals);
             var mirrors = BuildMirrorWaves(poly.Origin, _intervals, lifeDistance);
 
@@ -132,7 +130,7 @@ namespace EchoLocation.Game
 
         public void Update()
         {
-            float lifeDistance = LifeDistance;
+            float lifeDistance = tuning.LifeDistance;
             for (int i = ActiveVisibilityWaves.Count - 1; i >= 0; i--)
             {
                 float travelled = (ClockDriver.EchoClock.Now - ActiveVisibilityWaves[i].StartTime) * tuning.waveSpeed;

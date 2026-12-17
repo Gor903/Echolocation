@@ -202,9 +202,7 @@ namespace EchoLocation.Game
         {
             foreach (var zone in HotelLayout.DoorZones(HotelLayoutSpec.Default))
             {
-                bool inflatedContains = p.X >= zone.XMin - radius && p.X <= zone.XMax + radius
-                    && p.Y >= zone.YMin - radius && p.Y <= zone.YMax + radius;
-                if (inflatedContains) return true;
+                if (zone.Contains(p, margin: radius)) return true;
             }
             return false;
         }

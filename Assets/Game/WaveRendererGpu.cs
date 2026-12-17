@@ -19,6 +19,17 @@ namespace EchoLocation.Game
         // release build strips any shader with no serialized reference.
         public Material material;
 
+        private static readonly int EchoTimeId = Shader.PropertyToID("_EchoTime");
+        private static readonly int WaveSpeedId = Shader.PropertyToID("_WaveSpeed");
+        private static readonly int RingSpacingWorldId = Shader.PropertyToID("_RingSpacingWorld");
+        private static readonly int HalfWidthWorldId = Shader.PropertyToID("_HalfWidthWorld");
+        private static readonly int LifeDistanceId = Shader.PropertyToID("_LifeDistance");
+        private static readonly int FadeStartId = Shader.PropertyToID("_FadeStart");
+        private static readonly int RingMinAlphaId = Shader.PropertyToID("_RingMinAlpha");
+        private static readonly int RingEndWidthScaleId = Shader.PropertyToID("_RingEndWidthScale");
+        private static readonly int RingStrengthsId = Shader.PropertyToID("_RingStrengths");
+        private static readonly int RingColorId = Shader.PropertyToID("_RingColor");
+
         private Mesh _mesh;
         private readonly List<Vector3> _verts = new List<Vector3>();
         private readonly List<Vector4> _uv0 = new List<Vector4>();
@@ -127,30 +138,24 @@ namespace EchoLocation.Game
 
         private void UpdateShaderGlobals()
         {
-            float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-            float halfWidthWorld = Mathf.Max(0.01f, tuning.lineWidthPx) * WorldPerPixel() * 0.5f;
+            float lifeDistance = tuning.LifeDistance;
+            float halfWidthWorld = Mathf.Max(0.01f, tuning.lineWidthPx) * CameraRig.WorldPerPixel() * 0.5f;
             var rs = tuning.ringStrengths;
 
-            Shader.SetGlobalFloat("_EchoTime", ClockDriver.EchoClock.Now);
-            Shader.SetGlobalFloat("_WaveSpeed", tuning.waveSpeed);
-            Shader.SetGlobalFloat("_RingSpacingWorld", tuning.ringSpacingPx * WorldPerPixel());
-            Shader.SetGlobalFloat("_HalfWidthWorld", halfWidthWorld);
-            Shader.SetGlobalFloat("_LifeDistance", lifeDistance);
-            Shader.SetGlobalFloat("_FadeStart", tuning.distanceFadeStart);
-            Shader.SetGlobalFloat("_RingMinAlpha", tuning.ringMinAlpha);
-            Shader.SetGlobalFloat("_RingEndWidthScale", tuning.ringEndWidthScale);
-            Shader.SetGlobalVector("_RingStrengths", new Vector4(
+            Shader.SetGlobalFloat(EchoTimeId, ClockDriver.EchoClock.Now);
+            Shader.SetGlobalFloat(WaveSpeedId, tuning.waveSpeed);
+            Shader.SetGlobalFloat(RingSpacingWorldId, tuning.ringSpacingPx * CameraRig.WorldPerPixel());
+            Shader.SetGlobalFloat(HalfWidthWorldId, halfWidthWorld);
+            Shader.SetGlobalFloat(LifeDistanceId, lifeDistance);
+            Shader.SetGlobalFloat(FadeStartId, tuning.distanceFadeStart);
+            Shader.SetGlobalFloat(RingMinAlphaId, tuning.ringMinAlpha);
+            Shader.SetGlobalFloat(RingEndWidthScaleId, tuning.ringEndWidthScale);
+            Shader.SetGlobalVector(RingStrengthsId, new Vector4(
                 rs.Length > 0 ? rs[0] : 0f,
                 rs.Length > 1 ? rs[1] : 0f,
                 rs.Length > 2 ? rs[2] : 0f,
                 rs.Length > 3 ? rs[3] : 0f));
-            Shader.SetGlobalColor("_RingColor", Color.white);
-        }
-
-        private float WorldPerPixel()
-        {
-            var cam = Camera.main;
-            return cam != null ? (2f * cam.orthographicSize / Screen.height) : 0.01f;
+            Shader.SetGlobalColor(RingColorId, Color.white);
         }
     }
 }
