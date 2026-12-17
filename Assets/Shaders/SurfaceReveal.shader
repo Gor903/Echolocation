@@ -45,6 +45,10 @@ Shader "EchoLocation/SurfaceReveal"
             float _GradientDecay;
             float _TrailFloor;
             float _TrailFadeSeconds;
+            // No-echo (red) walls: lit by the player's distance, not the wave.
+            float4 _PlayerPos;
+            float _NearFull;
+            float _NearRadius;
 
             struct appdata
             {
@@ -63,6 +67,7 @@ Shader "EchoLocation/SurfaceReveal"
                 float tPress : TEXCOORD3;
                 float refl : TEXCOORD4;
                 float crossT : TEXCOORD5;
+                float nearFlag : TEXCOORD6;
             };
 
             v2f vert(appdata v)
@@ -75,12 +80,25 @@ Shader "EchoLocation/SurfaceReveal"
                 o.tPress = v.uv1.z;
                 o.refl = v.uv1.w;
                 o.crossT = v.uv0.x;
+                o.nearFlag = v.uv0.y;
                 o.color = v.color;
                 return o;
             }
 
             fixed4 frag(v2f i) : SV_Target
             {
+                float crossFalloff = exp(-_GradientDecay * i.crossT) * step(i.crossT, 0.999);
+                // A no-echo wall (uv0.y = 1, SurfaceMemoryGpu.BuildNoEchoMesh)
+                // never answers the wave: it shows only while the player is
+                // close, full within _NearFull, gone at _NearRadius.
+                if (i.nearFlag > 0.5)
+                {
+                    float pd = distance(i.wallPos, _PlayerPos.xy);
+                    float closeness = 1 - saturate((pd - _NearFull) / max(_NearRadius - _NearFull, 0.001));
+                    float na = i.color.a * closeness * crossFalloff;
+                    clip(na - 0.002);
+                    return fixed4(i.color.rgb * na, na);
+                }
                 float d = distance(i.wallPos, i.src);
                 // Beyond echo reach (SurfaceMemoryGpu.EchoReachRadius) no
                 // echo comes back, so the wall gets no bright echo glow -
@@ -103,7 +121,6 @@ Shader "EchoLocation/SurfaceReveal"
                 float farFade = saturate(1 - (farAge - (_HoldSeconds + _FadeSeconds)) / max(_TrailFadeSeconds, 0.001));
                 m = lerp(m, _TrailFloor * trailFade, _TrailMode);
                 m = lerp(m, _TrailFloor * farFade, far);
-                float crossFalloff = exp(-_GradientDecay * i.crossT) * step(i.crossT, 0.999);
                 float a = i.color.a * i.refl * m * crossFalloff;
                 clip(a - 0.002);
                 return fixed4(i.color.rgb * a, a);

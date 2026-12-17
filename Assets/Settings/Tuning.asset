@@ -37,6 +37,9 @@ MonoBehaviour:
   revealChunkMeters: 0.5
   trailFloor: 0.12
   trailFadeSeconds: 15
+  noEchoWallColor: {r: 0.95, g: 0.15, b: 0.12, a: 1}
+  noEchoNearFull: 0.5
+  noEchoNearRadius: 1.2
   mirrorStrengthScale: 0.5
   ringMinAlpha: 0.25
   ringEndWidthScale: 0.6
