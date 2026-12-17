@@ -43,11 +43,11 @@ namespace EchoLocation.EditorTools
         private static WaveSystem _waveSystem;
         private static string _outDir;
 
-        public static void CIShotSet() => Run(outDir: Path.Combine("Logs", "shots"));
+        public static void CIShotSet() => Run(outDir: ArtifactPaths.Dir("shots"));
 
-        // Phase 8: the same captures, written into the submission pack
-        // instead of Logs/shots - one command regenerates the whole set.
-        public static void CIBuildScreenshots() => Run(outDir: Path.Combine("docs", "publishing", "art", "screenshots"));
+        // Phase 8: the same captures, written into the store art set
+        // instead of shots/ - one command regenerates the whole set.
+        public static void CIBuildScreenshots() => Run(outDir: ArtifactPaths.Dir("store-art", "screenshots"));
 
         private static void Run(string outDir)
         {
@@ -167,9 +167,7 @@ namespace EchoLocation.EditorTools
             rt.Release();
 
             var bytes = tex.EncodeToPNG();
-            var outDir = Path.Combine(Application.dataPath, "..", _outDir);
-            Directory.CreateDirectory(outDir);
-            var outPath = Path.Combine(outDir, name + ".png");
+            var outPath = Path.Combine(_outDir, name + ".png");
             File.WriteAllBytes(outPath, bytes);
             Debug.Log($"CaptureTool wrote {bytes.Length} bytes to {outPath}");
         }
@@ -206,9 +204,7 @@ namespace EchoLocation.EditorTools
             rt.Release();
 
             var bytes = tex.EncodeToPNG();
-            var outDir = Path.Combine(Application.dataPath, "..", "Logs");
-            Directory.CreateDirectory(outDir);
-            var outPath = Path.Combine(outDir, "shot.png");
+            var outPath = Path.Combine(ArtifactPaths.Dir("shots"), "shot.png");
             File.WriteAllBytes(outPath, bytes);
 
             Debug.Log($"CIShot wrote {bytes.Length} bytes to {outPath}");

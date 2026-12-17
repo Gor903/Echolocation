@@ -30,9 +30,11 @@ they move.
 
 ## Files
 
-- `art/store-icon-512.png` — 512×512
-- `art/feature-graphic-1024x500.png` — 1024×500
-- `art/screenshots/` — 6 frames, 960×540 each
+In `~/Desktop/games/game-artifacts/EchoLocation/` (outside the repo).
+
+- `store-art/store-icon-512.png` — 512×512
+- `store-art/feature-graphic-1024x500.png` — 1024×500
+- `store-art/screenshots/` — 6 frames, 960×540 each
 
 ## Default locale — en-US
 

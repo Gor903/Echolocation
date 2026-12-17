@@ -1,3 +1,4 @@
+using EchoLocation.Game;
 using System;
 using System.IO;
 using UnityEngine;
@@ -14,7 +15,7 @@ namespace EchoLocation.EditorTools
         private static readonly Color Background = new Color(0.02f, 0.02f, 0.035f, 1f); // near-black, matches in-game background
         private static readonly Color Ring = Color.white;
 
-        private const string ArtDir = "docs/publishing/art";
+        private static string ArtDir => ArtifactPaths.Dir("store-art");
         private const string IconsAssetDir = "Assets/Icons";
 
         public static void CIBuildStoreArt()

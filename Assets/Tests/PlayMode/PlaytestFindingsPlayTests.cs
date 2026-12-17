@@ -16,7 +16,7 @@ namespace EchoLocation.Tests
     // these lives in EditMode/PlaytestFindingsTests.cs.
     public class PlaytestFindingsPlayTests
     {
-        private const string ShotDir = "docs/playtest-findings";
+        private static string ShotDir => ArtifactPaths.Dir("playtest-findings");
 
         private PlayerController _player;
         private WaveSystem _waveSystem;
@@ -148,7 +148,7 @@ namespace EchoLocation.Tests
 
         // Screenshot check for Gor (not an automatic pass/fail on looks):
         // the two playtest spots, the ring through its life, then the trail.
-        // Files land in docs/playtest-findings/.
+        // Files land in <game-artifacts>/EchoLocation/playtest-findings/.
         [UnityTest]
         public IEnumerator CapturePlaytestSpots()
         {

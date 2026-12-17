@@ -26,7 +26,7 @@ namespace EchoLocation.Tests
     // switching both scenes to Screen Space - Camera in SceneBuilder.
     public class ScreenshotCapture
     {
-        private const string OutDir = "docs/publishing/art/screenshots";
+        private static string OutDir => ArtifactPaths.Dir("store-art", "screenshots");
 
         [TearDown]
         public void TearDown()

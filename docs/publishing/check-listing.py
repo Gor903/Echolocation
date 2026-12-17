@@ -8,6 +8,7 @@ Copy into the game as docs/publishing/check-listing.py, adjust the CONFIG block,
 and run from the project root:  python3 docs/publishing/check-listing.py
 """
 
+import os
 import re
 import struct
 import sys
@@ -16,10 +17,11 @@ from pathlib import Path
 
 # ---- CONFIG --------------------------------------------------------------
 
-# Where the art lives, relative to this file.
-ICON = "art/store-icon-512.png"
-FEATURE = "art/feature-graphic-1024x500.png"
-SCREENSHOT_GLOB = "art/screenshots/**/*.png"
+# Where the art lives: generated into the artifacts folder outside the repo
+# (Assets/Game/ArtifactPaths.cs), overridable with ECHOLOCATION_ARTIFACTS.
+ICON = "store-icon-512.png"
+FEATURE = "feature-graphic-1024x500.png"
+SCREENSHOT_GLOB = "screenshots/**/*.png"
 
 # Privacy pages to check, relative to this file. One per locale.
 PRIVACY_PAGES = ["privacy/index.html"]
@@ -38,6 +40,8 @@ KEYWORD_CAPS = {"echolocation": 1}
 # ---- end CONFIG ----------------------------------------------------------
 
 PUB = Path(__file__).parent
+ART = Path(os.environ.get("ECHOLOCATION_ARTIFACTS")
+           or Path.home() / "Desktop" / "games" / "game-artifacts" / "EchoLocation") / "store-art"
 PROBLEMS = []
 NOTES = []
 
@@ -157,7 +161,7 @@ def decode_alpha(path):
 
 def check_images():
     for rel, expected in ((ICON, (512, 512)), (FEATURE, (1024, 500))):
-        path = PUB / rel
+        path = ART / rel
         if not path.exists():
             problem(f"{path} is missing")
             continue
@@ -179,7 +183,7 @@ def check_images():
         elif lowest is not None:
             note(f"{path.name:34s} alpha channel fully opaque — store-safe")
 
-    shots = sorted(PUB.glob(SCREENSHOT_GLOB))
+    shots = sorted(ART.glob(SCREENSHOT_GLOB))
     if not 2 <= len(shots) <= 8:
         problem(f"{len(shots)} screenshots; the store takes 2 to 8 per locale")
     else:

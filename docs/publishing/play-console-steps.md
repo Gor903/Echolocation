@@ -1,5 +1,8 @@
 # Console submission, step by step
 
+> Paths like `Build/…` and `store-art/…` below are inside
+> `~/Desktop/games/game-artifacts/EchoLocation/` (outside the repo, see `docs/README.md`).
+
 > Template. This is **the** file the human opens. If they have to read
 > anything else to answer a field, this file is not finished. Fill every
 > token from the artifact, not from the plan.
@@ -24,9 +27,9 @@ reach Step 5 fast and polish while the clock runs.
 | Bundle | `Build/Echolocation-1.0-1.aab` — 23,032,329 bytes |
 | Debug symbols | `Build/Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip` — 10,842,855 bytes |
 | Sideload APK | `Build/Echolocation-sideload-debugsigned.apk` — 23,165,250 bytes |
-| Store icon | `docs/publishing/art/store-icon-512.png` — 512×512 |
-| Feature graphic | `docs/publishing/art/feature-graphic-1024x500.png` — 1024×500 |
-| Screenshots | `docs/publishing/art/screenshots/` — 6, 960x540 |
+| Store icon | `store-art/store-icon-512.png` — 512×512 |
+| Feature graphic | `store-art/feature-graphic-1024x500.png` — 1024×500 |
+| Screenshots | `store-art/screenshots/` — 6, 960x540 |
 | Privacy policy | https://echolocation-privacy.gor-beglaryan-rw.workers.dev/ |
 | Support email | `gor.beglaryan.rw@gmail.com` |
 

@@ -1,5 +1,8 @@
 # Release build
 
+> Paths like `Build/…` and `store-art/…` below are inside
+> `~/Desktop/games/game-artifacts/EchoLocation/` (outside the repo, see `docs/README.md`).
+
 > Template. Fill the paths and namespaces. Keep the reasoning — every
 > warning here was paid for once already.
 

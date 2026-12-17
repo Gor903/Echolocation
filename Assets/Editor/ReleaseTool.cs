@@ -1,3 +1,4 @@
+using EchoLocation.Game;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,7 +17,7 @@ namespace EchoLocation.EditorTools
     {
         private const string MvpApplicationId = "com.example.echolocation.mvp";
         private const string ReleaseApplicationId = "com.gor903.echolocation"; // docs/DECISIONS.md #2 - fixed forever by the first upload
-        private const string OutputDir = "Build";
+        private static string OutputDir => ArtifactPaths.Dir("Build");
 
         private const string EnvKeystore = "ECHO_MVP_KEYSTORE";
         private const string EnvKeystorePass = "ECHO_MVP_KEYSTORE_PASS";
