@@ -91,26 +91,43 @@ namespace EchoLocation.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator FromCornerC_WallEF_AndFG_StayDark()
+        // Points on a wall the press origin has no straight line to must
+        // stay dark; points it can see may light (Gor, 17 Dec: every wall
+        // the wave touches, by the straight-path rule).
+        private void AssertDarkWhereHidden(Vector2 from, Vector2 a, Vector2 b, string what)
         {
-            yield return VoiceAndDrain(new Vector2(2.6f, 0.6f));
+            var poly = Visibility.Compute(from.ToCore(), _room.Segments, LifeDistance, new List<VisibleInterval>());
+            var inward = Vector2.Perpendicular(b - a).normalized * 0.02f;
+            foreach (var p in RevealProbe.PointsOn(a, b))
+            {
+                bool seen = Visibility.IsVisible(poly, (p + inward).ToCore()) || Visibility.IsVisible(poly, (p - inward).ToCore());
+                if (seen) continue;
+                Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(p), $"{what}: point {p} is hidden and must stay dark");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FromCornerC_WallEF_StaysDark_AndFG_OnlyWhereSeen()
+        {
+            var at = new Vector2(2.6f, 0.6f);
+            yield return VoiceAndDrain(at);
 
             Assert.Greater(RevealProbe.CountLit(_gpu, _room), 0,
                 "vacuity guard: something else must have revealed, or this test is meaningless");
             AssertAllDark(E, F, "wall EF from corner C");
-            AssertAllDark(F, G, "wall FG from corner C");
+            AssertDarkWhereHidden(at, F, G, "wall FG from corner C");
         }
 
         [UnityTest]
-        public IEnumerator FromWallCD_NearD_WallEF_AndFG_StayDark()
+        public IEnumerator FromWallCD_NearD_WallEF_StaysDark_AndFG_Lights()
         {
-            yield return VoiceAndDrain(new Vector2(1.3f, 0.85f));
+            var at = new Vector2(1.3f, 0.85f);
+            yield return VoiceAndDrain(at);
 
-            Assert.Greater(RevealProbe.CountLit(_gpu, _room), 0,
-                "vacuity guard: something else must have revealed, or this test is meaningless");
             AssertAllDark(E, F, "wall EF from near D");
-            AssertAllDark(F, G, "wall FG from near D");
+            var fgMid = (F + G) * 0.5f;
+            Assert.AreNotEqual(MemoryState.Forgotten, _gpu.StateAt(fgMid),
+                "FG is in plain view from near D, so it lights (Gor's straight-path decision)");
         }
 
         // Used to pass vacuously (stage 4 report): with the GPU flags on, the
@@ -149,9 +166,8 @@ namespace EchoLocation.Tests
         public IEnumerator FromWallCD_NearD_WallEF_IsOnlyHalfRevealed()
         {
             // From here the near-E end of EF (x >= 0.5) is hidden behind DE,
-            // x in about [-0.5, 0.25] has a clear view and is within reach,
-            // and x <= -0.6 is out of the echo's reach. Checked offline
-            // against Core.Visibility + EchoReach.
+            // the rest has a clear view. Checked offline against
+            // Core.Visibility.
             var playerPos = new Vector2(1.1f, 0.7f);
             yield return VoiceAndDrain(playerPos);
 

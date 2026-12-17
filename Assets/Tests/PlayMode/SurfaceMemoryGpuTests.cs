@@ -198,12 +198,12 @@ namespace EchoLocation.Tests
                 "the trail mesh must still show press 1's far wall after it has fallen out of the ring");
         }
 
-        // The trail is rebuilt from the ledger with each chunk as its own
-        // source (distance 0), so the shader's reach clip never applies to
-        // it: anything the ledger holds shows in the trail. A wall that is in
-        // view but beyond echo reach must therefore never be recorded.
+        // Gor, 17 Dec: "every wall the wave touches" lights. A wall in view
+        // but beyond echo reach gets no live glow (the shader clips it), but
+        // it is recorded and fades into the trail once its echo time has
+        // passed - stage 6 had dropped these, and the walls stopped showing.
         [UnityTest]
-        public IEnumerator Press_VisibleButOutOfReach_NeverEntersTheLedgerOrTheTrail()
+        public IEnumerator Press_VisibleButOutOfReach_StillFadesIntoTheTrail()
         {
             var origin = FullReflectivityRoomCentre;
             float life = WaveMath.LifeDistance(_tuning.waveSpeed, _tuning.lifeSeconds);
@@ -215,7 +215,8 @@ namespace EchoLocation.Tests
             foreach (var iv in intervals)
             {
                 var seg = _room.Segments.All[iv.SegmentId];
-                for (float t = iv.T0; t <= iv.T1; t += 0.02f)
+                if (!RevealGate.PassesReflectivity(seg.Reflectivity)) continue;
+                for (float t = iv.T0 + 0.01f; t <= iv.T1 - 0.01f; t += 0.02f)
                 {
                     var p = seg.PointAt(t).ToUnity();
                     if (Vector2.Distance(origin, p) > reach + 0.1f) farPoints.Add(p);
@@ -224,23 +225,19 @@ namespace EchoLocation.Tests
             Assert.Greater(farPoints.Count, 0, "vacuity guard: some visible wall must lie beyond echo reach from here");
 
             _gpu.Press(origin, ClockDriver.EchoClock.Now);
-            DebugSeams.AdvanceClock(2f); // every in-reach echo has arrived, still inside hold
+            DebugSeams.AdvanceClock(2f * life / _tuning.waveSpeed + 0.1f); // every echo time has passed, still inside hold
             yield return null;
 
-            foreach (var p in farPoints)
-            {
-                Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(p), $"{p} is beyond echo reach and must not be recorded");
-            }
+            int lit = 0;
+            foreach (var p in farPoints) if (_gpu.StateAt(p) != MemoryState.Forgotten) lit++;
+            Assert.AreEqual(farPoints.Count, lit, "every visible wall beyond echo reach must be recorded");
 
             var trail = new List<Vector3>();
             _gpu.SlotMesh(4).GetVertices(trail);
-            Assert.Greater(trail.Count, 0, "vacuity guard: the in-reach walls must be in the trail");
+            bool trailReachesFar = false;
             foreach (var v in trail)
-            {
-                // + 0.2 m: corner glow vertices sit a small radius off the corner itself.
-                Assert.LessOrEqual(Vector2.Distance(origin, v), reach + 0.2f,
-                    $"trail vertex {v} lies beyond echo reach - the trail would draw a wall the echo never came back from");
-            }
+                if (Vector2.Distance(origin, v) > reach + 0.2f) { trailReachesFar = true; break; }
+            Assert.IsTrue(trailReachesFar, "the trail must draw walls beyond echo reach");
         }
 
         [UnityTest]
