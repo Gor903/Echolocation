@@ -64,7 +64,7 @@ namespace EchoLocation.Game
                 AddClosedFan(wave.Origin, wave.Fan, wave.StartTime, 1f);
                 foreach (var mirror in wave.Mirrors)
                 {
-                    AddOpenFan(mirror.Source, mirror.Fan, wave.StartTime, mirror.StrengthScale);
+                    AddMirrorStrip(mirror.Source, mirror.Wall, mirror.Fan, wave.StartTime, mirror.StrengthScale);
                 }
             }
 
@@ -99,24 +99,27 @@ namespace EchoLocation.Game
             _tris.Add(baseIndex + 1);
         }
 
-        // A mirror fan is only the clipped angular wedge the real segment
-        // interval subtends, never a full loop around its source - so,
-        // unlike the direct fan, there is no closing triangle back to the
-        // first vertex.
-        private void AddOpenFan(Vec2 source, Vec2[] fanVerts, float tPress, float strengthScale)
+        // A reflection (the echo) is a quad strip from the reflecting wall
+        // out to where each reflected ray stops in the room (Core.MirrorFan),
+        // with the mirror source as every vertex's ring centre - so the
+        // echo ring appears at the wall the moment the direct ring hits it
+        // and travels back into the room, never drawn behind the wall.
+        private void AddMirrorStrip(Vec2 source, Vec2[] wall, Vec2[] far, float tPress, float strengthScale)
         {
-            int n = fanVerts.Length;
+            int n = Mathf.Min(wall.Length, far.Length);
             if (n < 2) return;
 
             int baseIndex = _verts.Count;
-            AddVertex(source, source, tPress, strengthScale);
-            for (int i = 0; i < n; i++) AddVertex(fanVerts[i], source, tPress, strengthScale);
-
-            for (int i = 1; i < n; i++)
+            for (int i = 0; i < n; i++)
             {
-                _tris.Add(baseIndex);
-                _tris.Add(baseIndex + i);
-                _tris.Add(baseIndex + i + 1);
+                AddVertex(wall[i], source, tPress, strengthScale);
+                AddVertex(far[i], source, tPress, strengthScale);
+            }
+            for (int i = 0; i + 1 < n; i++)
+            {
+                int w0 = baseIndex + 2 * i, f0 = w0 + 1, w1 = w0 + 2, f1 = w0 + 3;
+                _tris.Add(w0); _tris.Add(f0); _tris.Add(f1);
+                _tris.Add(w0); _tris.Add(f1); _tris.Add(w1);
             }
         }
 

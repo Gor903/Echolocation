@@ -50,14 +50,21 @@ namespace EchoLocation.Game
         {
             public readonly int SegmentId;
             public readonly Vec2 Source;
+            // Fan[i] and Wall[i] pair up across the reflection's window:
+            // Wall[i] on the reflecting wall, Fan[i] where that reflected
+            // ray stops in the room (Core.MirrorFan). WaveRendererGpu draws
+            // the quad strip between them, never the stretch between Source
+            // and the wall (that is behind the wall, outside the room).
             public readonly Vec2[] Fan;
+            public readonly Vec2[] Wall;
             public readonly float StrengthScale;
 
-            public MirrorWave(int segmentId, Vec2 source, Vec2[] fan, float strengthScale)
+            public MirrorWave(int segmentId, Vec2 source, Vec2[] fan, Vec2[] wall, float strengthScale)
             {
                 SegmentId = segmentId;
                 Source = source;
                 Fan = fan;
+                Wall = wall;
                 StrengthScale = strengthScale;
             }
         }
@@ -226,9 +233,13 @@ namespace EchoLocation.Game
         // Stage 3's per-press pass: only Visibility.Compute (Stage 1) and
         // geometry already on RoomSegments - no raycasts, independent of
         // the ray-fan cast above it sits beside.
-        // Set to 0 at the user's request: mirror-source reflection rings,
-        // even a single one, read as an extra wave rather than an echo.
-        private const int MaxMirrorFansPerPress = 0;
+        // Was set to 0 on 16 Dec because the reflection rings "read as an
+        // extra wave rather than an echo" - they were drawn from the mirror
+        // source's own visibility, i.e. behind the wall, outside the room.
+        // Core.MirrorFan now keeps them on the room side, starting at the
+        // wall, so they read as the wave coming back (Gor, 17 Dec: "there
+        // is no echo"). 8 is the plan's fill-rate cap.
+        private const int MaxMirrorFansPerPress = 8;
 
         private VisibilityWave BuildVisibilityWave(Vector2 origin, TuningData core, float lifeDistance)
         {
@@ -240,12 +251,12 @@ namespace EchoLocation.Game
 
         // Picks at most MaxMirrorFansPerPress visible-and-reflective
         // intervals (largest reflectivity * visible length first - the
-        // plan's own fill-rate cap), mirrors the press origin across each
-        // one's line, and clips that mirror's own visibility polygon down
-        // to the angular window the real interval subtends from it. Visual
+        // plan's own fill-rate cap) and builds each one's reflection strip
+        // with Core.MirrorFan: from the stretch of wall the wave touched,
+        // back into the room, up to the next wall (one bounce only). Visual
         // only: a MirrorWave never reveals anything (D5/the plan's reveal
-        // decision) - it exists purely for WaveRendererGpu to draw a second
-        // ring fan off a reflective wall.
+        // decision) - it exists purely for WaveRendererGpu to draw the echo
+        // ring coming back off a reflective wall.
         private MirrorWave[] BuildMirrorWaves(Vec2 origin, List<VisibleInterval> intervals, TuningData core, float lifeDistance)
         {
             var candidates = new List<VisibleInterval>();
@@ -259,102 +270,31 @@ namespace EchoLocation.Game
 
             int count = Mathf.Min(MaxMirrorFansPerPress, candidates.Count);
             var mirrors = new List<MirrorWave>(count);
-            var mirrorScratch = new List<VisibleInterval>();
+            var wallPts = new List<Vec2>();
+            var farPts = new List<Vec2>();
 
             for (int i = 0; i < count; i++)
             {
                 var iv = candidates[i];
                 var seg = room.Segments.All[iv.SegmentId];
-                var mirrorSource = Interference.MirrorSource(origin, seg.A, seg.Normal);
 
                 float remainingBudget = core.BounceKeep * seg.Reflectivity * (lifeDistance - iv.D0);
                 if (remainingBudget <= 0f) continue;
 
-                var mirrorPoly = Visibility.Compute(mirrorSource, room.Segments, remainingBudget, mirrorScratch);
-                if (mirrorPoly.Vertices.Length < 3) continue;
-
-                var p0 = seg.PointAt(iv.T0);
-                var p1 = seg.PointAt(iv.T1);
-                float thetaA = (p0 - mirrorPoly.Origin).Angle();
-                float thetaB = (p1 - mirrorPoly.Origin).Angle();
-                var fan = ClipFanToAngularWindow(mirrorPoly, thetaA, thetaB);
-                if (fan.Length < 2) continue;
+                // Path length along the reflection = distance from the
+                // mirror source, so the echo may run out to where the
+                // direct wave hit the wall plus what the bounce left it.
+                float maxRadius = Mathf.Max(iv.D0, iv.D1) + remainingBudget;
+                if (!MirrorFan.Build(origin, room.Segments, iv.SegmentId, iv.T0, iv.T1, maxRadius, wallPts, farPts, out var source)) continue;
 
                 float strengthScale = core.BounceKeep * seg.Reflectivity * tuning.mirrorStrengthScale;
-                mirrors.Add(new MirrorWave(iv.SegmentId, mirrorPoly.Origin, fan, strengthScale));
+                mirrors.Add(new MirrorWave(iv.SegmentId, source, farPts.ToArray(), wallPts.ToArray(), strengthScale));
             }
 
             return mirrors.ToArray();
         }
 
         private static float MirrorScore(Segment seg, VisibleInterval iv) => seg.Reflectivity * (iv.T1 - iv.T0) * seg.Length;
-
-        // theta is normalized into poly.Angles' own (arbitrary-seam, ~2*pi
-        // wide) window before the lookup - same technique Visibility.
-        // IsVisible uses, duplicated here rather than exposed from Core,
-        // since WaveSystem is the only Game-layer caller that needs it.
-        private static Vec2[] ClipFanToAngularWindow(VisibilityPolygon poly, float thetaA, float thetaB)
-        {
-            int n = poly.Vertices.Length;
-            if (n < 3) return System.Array.Empty<Vec2>();
-
-            float baseAngle = poly.Angles[0];
-            float lo = baseAngle + NormalizeUpward(thetaA - baseAngle);
-            float hi = baseAngle + NormalizeUpward(thetaB - baseAngle);
-            if (hi < lo)
-            {
-                (lo, hi) = (hi, lo);
-            }
-
-            int iLo = FindWedge(poly.Angles, lo);
-            int iHi = FindWedge(poly.Angles, hi);
-
-            var result = new List<Vec2>();
-            result.Add(RaySegmentPoint(poly.Origin, lo, poly.Vertices[iLo], poly.Vertices[(iLo + 1) % n]));
-
-            int idx = (iLo + 1) % n;
-            int guard = 0;
-            while (idx != (iHi + 1) % n && guard <= n)
-            {
-                result.Add(poly.Vertices[idx]);
-                idx = (idx + 1) % n;
-                guard++;
-            }
-            result.Add(RaySegmentPoint(poly.Origin, hi, poly.Vertices[iHi], poly.Vertices[(iHi + 1) % n]));
-
-            return result.ToArray();
-        }
-
-        private static float NormalizeUpward(float a)
-        {
-            a %= 2f * Mathf.PI;
-            if (a < 0f) a += 2f * Mathf.PI;
-            return a;
-        }
-
-        private static int FindWedge(float[] angles, float theta)
-        {
-            int n = angles.Length;
-            if (theta < angles[0] || theta >= angles[n - 1]) return n - 1;
-            int lo = 0, hi = n - 1;
-            while (lo + 1 < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (angles[mid] <= theta) lo = mid; else hi = mid;
-            }
-            return lo;
-        }
-
-        private static Vec2 RaySegmentPoint(Vec2 origin, float theta, Vec2 a, Vec2 b)
-        {
-            var dir = Vec2.FromAngle(theta);
-            var e = b - a;
-            var w = a - origin;
-            float denom = Vec2.Cross(dir, e);
-            if (Mathf.Abs(denom) < 1e-9f) return a;
-            float s = Vec2.Cross(w, e) / denom;
-            return origin + dir * s;
-        }
 
         // Snaps every real surface-hit point onto the nearest room sample
         // point within tolerance, keeping the winner per sample: fewer
