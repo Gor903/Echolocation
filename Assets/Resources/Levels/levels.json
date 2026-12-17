@@ -1,0 +1,11 @@
+// The order levels are played in. Each name is a file in this folder
+// (without ".json"). Add a new world file here to put it in the game.
+{
+  "levels": [
+    "01-first-echo",
+    "02-around-the-corner",
+    "03-furniture",
+    "04-red-walls",
+    "05-hotel"
+  ]
+}

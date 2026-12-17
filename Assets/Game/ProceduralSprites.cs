@@ -9,6 +9,10 @@ namespace EchoLocation.Game
         private static Sprite _circle;
         private static Sprite _softDot;
         private static Sprite _softGlow;
+        private static Sprite _squareFrame;
+        private static Sprite _squareGlow;
+        private static Sprite _star;
+        private static Sprite _white;
 
         public static Sprite Circle(Color color)
         {
@@ -47,6 +51,113 @@ namespace EchoLocation.Game
                 return f * f * f;
             });
             return _softGlow;
+        }
+
+        // The exit's outline: a crisp square frame with a soft inner glow.
+        // 1 world unit across; ExitMarker scales it to the exit's size.
+        public static Sprite SquareFrame()
+        {
+            if (_squareFrame != null) return _squareFrame;
+            _squareFrame = MakeSquareSprite(128, d =>
+            {
+                // d: distance from the edge inwards, 0..0.5 of the side.
+                if (d < 0.06f) return 1f;
+                float t = Mathf.Clamp01((d - 0.06f) / 0.3f);
+                return 0.35f * (1f - t) * (1f - t);
+            });
+            return _squareFrame;
+        }
+
+        // Soft square halo drawn under the frame, a little larger than it.
+        public static Sprite SquareGlow()
+        {
+            if (_squareGlow != null) return _squareGlow;
+            _squareGlow = MakeSquareSprite(64, d => Mathf.Clamp01(d / 0.5f) * Mathf.Clamp01(d / 0.5f));
+            return _squareGlow;
+        }
+
+        // A five-pointed star for the level-complete screen. 1 unit across.
+        public static Sprite Star()
+        {
+            if (_star != null) return _star;
+            const int size = 128;
+            var pts = new Vector2[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float r = (i % 2 == 0) ? 0.5f : 0.2f;
+                float a = Mathf.PI / 2f + i * Mathf.PI / 5f;
+                pts[i] = new Vector2(0.5f + r * Mathf.Cos(a), 0.5f + r * Mathf.Sin(a));
+            }
+            var tex = NewTexture(size);
+            const int ss = 3; // supersampling per axis, for smooth edges
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int hits = 0;
+                    for (int sy = 0; sy < ss; sy++)
+                    for (int sx = 0; sx < ss; sx++)
+                    {
+                        var p = new Vector2((x + (sx + 0.5f) / ss) / size, (y + (sy + 0.5f) / ss) / size);
+                        if (InPolygon(pts, p)) hits++;
+                    }
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, hits / (float)(ss * ss)));
+                }
+            }
+            tex.Apply();
+            _star = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            return _star;
+        }
+
+        // Plain white, for UI panels and bars.
+        public static Sprite White()
+        {
+            if (_white != null) return _white;
+            var tex = NewTexture(4);
+            for (int y = 0; y < 4; y++)
+            for (int x = 0; x < 4; x++)
+                tex.SetPixel(x, y, Color.white);
+            tex.Apply();
+            _white = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4);
+            return _white;
+        }
+
+        private static bool InPolygon(Vector2[] poly, Vector2 p)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) &&
+                    p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                {
+                    inside = !inside;
+                }
+            }
+            return inside;
+        }
+
+        private static Texture2D NewTexture(int size) => new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp,
+        };
+
+        // alphaAt(d): alpha at distance d (0..0.5, as a fraction of the
+        // side) in from the square's nearest edge.
+        private static Sprite MakeSquareSprite(int size, System.Func<float, float> alphaAt)
+        {
+            var tex = NewTexture(size);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                    float d = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(alphaAt(d))));
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
         }
 
         // alphaAt(r): alpha for normalized radius r (0 centre, 1 edge, >1 outside).

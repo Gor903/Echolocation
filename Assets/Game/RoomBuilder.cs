@@ -39,6 +39,11 @@ namespace EchoLocation.Game
         // measurement build) without deleting BuildObjects()/ObjectPlacement.
         public bool spawnObjects = true;
 
+        // A level from a world file (LevelSession). When set it wins over
+        // every option above: walls, wall types, objects and the player
+        // spawn all come from the file. Set by GameBootstrap before Build().
+        public LevelData Level { get; set; }
+
         public Polygon RoomPolygon { get; private set; }
         // One entry per room-polygon edge (edge i runs from point i to point
         // i+1) - all 1f for SingleRoom/customRoomPoints, HotelLayout.Default's
@@ -67,7 +72,13 @@ namespace EchoLocation.Game
         {
             Vec2[] roomPoints;
             float[] edgeReflectivity;
-            if (customRoomPoints != null && customRoomPoints.Length >= 3)
+            if (Level != null)
+            {
+                roomPoints = Level.Room;
+                edgeReflectivity = Level.RoomReflectivity;
+                playerSpawn = Level.Spawn.ToUnity();
+            }
+            else if (customRoomPoints != null && customRoomPoints.Length >= 3)
             {
                 roomPoints = new Vec2[customRoomPoints.Length];
                 for (int i = 0; i < customRoomPoints.Length; i++) roomPoints[i] = customRoomPoints[i].ToCore();
@@ -91,7 +102,8 @@ namespace EchoLocation.Game
             _segmentSources.Clear();
 
             BuildWalls(roomPoints, edgeReflectivity);
-            if (spawnObjects) BuildObjects();
+            if (Level != null) BuildLevelObjects(Level);
+            else if (spawnObjects) BuildObjects();
             Segments = RoomSegments.From(_segmentSources);
         }
 
@@ -121,10 +133,27 @@ namespace EchoLocation.Game
 
         // An object's outline, facing out of the object, with its material's
         // reflectivity on every edge.
-        private void AddObjectSegments(Vec2[] worldPoints, int materialId)
+        private void AddObjectSegments(Vec2[] worldPoints, int materialId, float? reflectivity = null)
         {
             _segmentSources.Add(new SegmentSource(worldPoints, interiorIsLeft: false,
-                UniformReflectivity(worldPoints.Length, EchoAudio.ReflectivityOf(materialId)), materialId));
+                UniformReflectivity(worldPoints.Length, reflectivity ?? EchoAudio.ReflectivityOf(materialId)), materialId));
+        }
+
+        // A world file's objects, in file order: each kind's number is its
+        // material id (wall 0 lights cyan like the room's walls).
+        private void BuildLevelObjects(LevelData level)
+        {
+            foreach (var o in level.Objects)
+            {
+                var go = new GameObject($"Object_{o.Kind}") { layer = Layers.Objects };
+                go.transform.SetParent(transform, false);
+                var poly = go.AddComponent<PolygonCollider2D>();
+                var pts = new Vector2[o.Points.Length];
+                for (int i = 0; i < o.Points.Length; i++) pts[i] = o.Points[i].ToUnity();
+                poly.SetPath(0, pts);
+                AddObjectSegments((Vec2[])o.Points.Clone(), (int)o.Kind, o.Reflectivity);
+                SpawnedObjects.Add(go);
+            }
         }
 
         private void BuildObjects()
