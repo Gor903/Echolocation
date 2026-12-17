@@ -37,8 +37,11 @@ namespace EchoLocation.Game
             // Stage 3 (D1): WaveRendererGpu and the existing ray-fan
             // WaveRenderer are mutually exclusive, picked by one bool -
             // flipping it is the whole rollback, no code revert needed.
-            waveRenderer.enabled = !tuning.useGpuWaveRenderer;
-            waveRendererGpu.enabled = tuning.useGpuWaveRenderer;
+            // Null-safe: the hand-played EchoEquationTest scene predates
+            // stage 3 and has no WaveRendererGpu (its tuning keeps the flag
+            // off), so a missing renderer must not throw here.
+            if (waveRenderer != null) waveRenderer.enabled = !tuning.useGpuWaveRenderer;
+            if (waveRendererGpu != null) waveRendererGpu.enabled = tuning.useGpuWaveRenderer;
 
             // IInputSource is an interface, so Unity can't serialize an
             // assignment to PlayerController.InputSource made at scene-build

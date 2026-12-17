@@ -745,7 +745,6 @@ MonoBehaviour:
   tuning: {fileID: 11400000, guid: 3679ab07efaac9e4d80726aef0b3e120, type: 2}
   room: {fileID: 1012503735}
   waveSystem: {fileID: 650424782}
-  surfaceMemory: {fileID: 266333767}
   surfaceMemoryGpu: {fileID: 1089688438}
   echoAudio: {fileID: 1946948329}
   player: {fileID: 1905022752}
