@@ -280,6 +280,50 @@ namespace EchoLocation.Tests
                 "a far wall must light as the wave touches it, not wait for an echo that never comes");
         }
 
+        // Gor's playtest, 17 Dec: "empty corners, outside of room". The two
+        // outward stripes at a convex corner leave a square notch; the corner
+        // glow must fill it out to the stripe's full width, and only on the
+        // outside - never spill into the room.
+        [UnityTest]
+        public IEnumerator ConvexCorner_GlowFillsTheOutsideNotch_AndNeverSpillsIntoTheRoom()
+        {
+            var origin = new Vector2(-2f, 0f);
+            var corner = new Vector2(-3f, -1.25f); // corridor's far-left bottom corner, convex
+            _gpu.Press(origin, ClockDriver.EchoClock.Now);
+            yield return null;
+
+            var verts = new List<Vector3>();
+            _gpu.SlotMesh(_gpu.LastPressSlot).GetVertices(verts);
+            var layout = HotelLayout.Default;
+
+            float farthestOutside = 0f;
+            var diagonal = new Vector2(-1f, -1f).normalized; // outside quadrant of that corner
+            foreach (var v in verts)
+            {
+                var p = (Vector2)v;
+                Assert.IsFalse(StrictlyInside(layout.Points, p, 0.01f), $"glow vertex {p} is inside the room");
+                var rel = p - corner;
+                if (rel.magnitude < 0.5f && Vector2.Dot(rel.normalized, diagonal) > 0.99f)
+                    farthestOutside = Mathf.Max(farthestOutside, rel.magnitude);
+            }
+            Assert.Greater(farthestOutside, 0f, "the corner must get a glow on the outside diagonal");
+        }
+
+        private static bool StrictlyInside(Vec2[] poly, Vector2 p, float margin)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                var a = poly[i].ToUnity();
+                var b = poly[j].ToUnity();
+                var ab = b - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                if (Vector2.Distance(p, a + ab * t) < margin) return false;
+                if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+            }
+            return inside;
+        }
+
         [UnityTest]
         public IEnumerator Press_ZeroReflectivityWall_NeverEntersTheLedger()
         {

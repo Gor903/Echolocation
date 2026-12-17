@@ -234,11 +234,13 @@ namespace EchoLocation.Game
         // Also records the ledger entry and the ChunkAddress (Stage 4) for
         // this same chunk in one pass, since both already walk the exact
         // same chunk boundaries.
-        // Full stripe width reads as an oversized round "blob" at a corner,
-        // since the glow spreads the same falloff over a full disc instead
-        // of one direction the way the stripe itself does - a fraction of
-        // the width is enough to bridge the actual notch.
-        private const float CornerGlowRadiusScale = 0.35f;
+        // The corner glow is a quarter-disc (the outside quadrant only), so
+        // it can be the stripe's own full width without spilling into the
+        // room: it fills exactly the square notch two outward stripes leave
+        // at a convex corner, with the same falloff, so the outline reads as
+        // one unbroken line. A 0.35-width full disc left most of that notch
+        // dark (Gor's playtest, 17 Dec: "empty corners").
+        private const float CornerGlowRadiusScale = 1f;
 
         // The ledger records every visible chunk on a surface that reflects
         // at all (RevealGate.PassesReflectivity), in echo reach or not. The
@@ -289,10 +291,10 @@ namespace EchoLocation.Game
                 // case) - a reflex corner (> 180 deg, a doorway or a
                 // corridor turning away) is an opening, not a solid joint,
                 // and bridging it would paint over empty space.
-                if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false))
-                    AppendCornerGlow(startPos, color, source, pressTime, segment.Reflectivity, glowRadius);
-                if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true))
-                    AppendCornerGlow(endPos, color, source, pressTime, segment.Reflectivity, glowRadius);
+                if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false, out var otherOutA))
+                    AppendCornerGlow(startPos, outward, otherOutA, color, source, pressTime, segment.Reflectivity, glowRadius);
+                if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true, out var otherOutB))
+                    AppendCornerGlow(endPos, outward, otherOutB, color, source, pressTime, segment.Reflectivity, glowRadius);
             }
         }
 
@@ -302,8 +304,14 @@ namespace EchoLocation.Game
         // InteriorIsLeft - for a CCW polygon with the interior on the left,
         // a left turn (cross > 0) is convex; interior-on-the-right flips it.
         // No match (a lone open edge) is treated as not worth bridging.
-        private bool IsConvexCorner(Segment segment, bool atEnd)
+        private bool IsConvexCorner(Segment segment, bool atEnd) => IsConvexCorner(segment, atEnd, out _);
+
+        // otherOutward: the outward (away from the room) normal of the wall
+        // that meets this one at the joint - the corner glow fills the
+        // outside quadrant between the two walls' outward normals.
+        private bool IsConvexCorner(Segment segment, bool atEnd, out Vector2 otherOutward)
         {
+            otherOutward = Vector2.zero;
             var all = room.Segments.All;
             var joint = (atEnd ? segment.B : segment.A).ToUnity();
             Segment? other = null;
@@ -315,6 +323,7 @@ namespace EchoLocation.Game
                 if ((candidate - joint).sqrMagnitude < 1e-6f) { other = s; break; }
             }
             if (other == null) return false;
+            otherOutward = (-other.Value.Normal).ToUnity();
 
             var selfDir = (segment.B.ToUnity() - segment.A.ToUnity());
             var otherDir = (other.Value.B.ToUnity() - other.Value.A.ToUnity());
@@ -378,10 +387,10 @@ namespace EchoLocation.Game
                 var endPos = segment.PointAt(ce).ToUnity();
                 var selfSource = segment.PointAt((cs + ce) * 0.5f).ToUnity();
                 AppendChunkVertices(startPos, endPos, outward, color, gate: 1f, selfSource, revealTime, segment.Reflectivity);
-                if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false))
-                    AppendCornerGlow(startPos, color, startPos, revealTime, segment.Reflectivity, glowRadius);
-                if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true))
-                    AppendCornerGlow(endPos, color, endPos, revealTime, segment.Reflectivity, glowRadius);
+                if (i == 0 && cs <= 1e-4f && IsConvexCorner(segment, atEnd: false, out var otherOutA))
+                    AppendCornerGlow(startPos, outward, otherOutA, color, startPos, revealTime, segment.Reflectivity, glowRadius);
+                if (i == chunks - 1 && ce >= 1f - 1e-4f && IsConvexCorner(segment, atEnd: true, out var otherOutB))
+                    AppendCornerGlow(endPos, outward, otherOutB, color, endPos, revealTime, segment.Reflectivity, glowRadius);
             }
         }
 
@@ -419,7 +428,8 @@ namespace EchoLocation.Game
         // the shader's own extrusion term drops out and these vertices sit
         // exactly where placed). Bleeds over the notch an unmitred line
         // join leaves, without the wall's own straight edge moving.
-        private void AppendCornerGlow(Vector2 corner, Color color, Vector2 source, float tPress, float reflectivity, float radius)
+        private void AppendCornerGlow(Vector2 corner, Vector2 outwardA, Vector2 outwardB, Color color, Vector2 source,
+            float tPress, float reflectivity, float radius)
         {
             int baseIndex = _verts.Count;
             var c = new Color(color.r, color.g, color.b, 1f);
@@ -430,9 +440,13 @@ namespace EchoLocation.Game
             _uv0.Add(new Vector4(0f, 0f, 0f, 0f));
             _uv1.Add(uv1);
 
+            // Sweep the short way from one wall's outward normal to the
+            // other's - at a convex corner that is the outside quadrant.
+            float a0 = Mathf.Atan2(outwardA.y, outwardA.x);
+            float sweep = Mathf.DeltaAngle(a0 * Mathf.Rad2Deg, Mathf.Atan2(outwardB.y, outwardB.x) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
             for (int i = 0; i <= CornerGlowSides; i++)
             {
-                float angle = 2f * Mathf.PI * i / CornerGlowSides;
+                float angle = a0 + sweep * i / CornerGlowSides;
                 var p = corner + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
                 _verts.Add(new Vector3(p.x, p.y, 0f));
                 _colors.Add(c);
