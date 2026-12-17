@@ -49,8 +49,8 @@ namespace EchoLocation.Game
             public readonly int Slot;
             public readonly int VertexStart;
             public readonly int VertexCount;
-            // Whether any part of this chunk went into the ledger (it is
-            // within echo reach and its surface reflects at all) - a chunk
+            // Whether this chunk went into the ledger (its surface reflects
+            // at all) - a chunk
             // that recorded nothing draws nothing either, so there is
             // nothing for EchoScheduler to suppress later.
             public readonly bool Recorded;
@@ -167,7 +167,6 @@ namespace EchoLocation.Game
         {
             float maxRadius = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
             Visibility.Compute(origin.ToCore(), room.Segments, maxRadius, _scratchIntervals);
-            float reachRadius = EchoReach.Radius(maxRadius, tuning.bounceKeep);
 
             int slot = (LastPressSlot + 1) % RingSlotCount;
             LastPressSlot = slot;
@@ -182,7 +181,7 @@ namespace EchoLocation.Game
             foreach (var interval in _scratchIntervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
-                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot, reachRadius);
+                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot);
             }
 
             WriteMesh(_slots[slot].Mesh);
@@ -195,9 +194,9 @@ namespace EchoLocation.Game
         // arrived, PrevRevealTime for as long as it hasn't - so take
         // whichever currently reads brighter, exactly as BlendOp Max does
         // for the two matching trail quads (EmitChunkedStripTrail).
-        // The ledger only ever holds what the shader actually lights
-        // (in reach, reflectivity above RevealGate's floor, not suppressed),
-        // so this is a faithful test surface for "is this point drawn".
+        // The ledger only ever holds what is drawn, live or in the trail
+        // (reflectivity above RevealGate's floor, not suppressed), so this
+        // is a faithful test surface for "is this point drawn".
         public MemoryState StateAt(Vector2 world)
         {
             var (segId, t) = NearestSegmentPoint(world);
@@ -239,17 +238,16 @@ namespace EchoLocation.Game
         // the width is enough to bridge the actual notch.
         private const float CornerGlowRadiusScale = 0.35f;
 
-        // The ledger records only the part of each chunk the shader will
-        // actually light: inside the echo-reach disc (EchoReach, the same
-        // cutoff the shader clips with) and on a surface that reflects at
-        // all (RevealGate.PassesReflectivity). Everything visible still goes
-        // into the live mesh - the shader clips it per fragment - but the
-        // trail is rebuilt from the ledger with a zero source distance, so
-        // the shader's reach clip never applies there; recording an
-        // out-of-reach or zero-reflectivity stretch here used to make it
-        // show up in the trail.
-        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot,
-            float reachRadius)
+        // The ledger records every visible chunk on a surface that reflects
+        // at all (RevealGate.PassesReflectivity), in echo reach or not. The
+        // live glow's shader clips to echo reach per fragment, but the trail
+        // (rebuilt from the ledger) shows every wall the wave touched, so
+        // far walls fade in on their own schedule. Gor's call on 17 Dec
+        // ("every wall the wave touches") after stage 6 had clipped the
+        // ledger to the reach disc and the walls stopped showing. A chunk the
+        // player has lost sight of by the time its echo is due is still taken
+        // back out (SuppressChunk).
+        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot)
         {
             bool reflects = RevealGate.PassesReflectivity(segment.Reflectivity);
             int chunks = ChunkCount(segment, t0, t1);
@@ -270,14 +268,8 @@ namespace EchoLocation.Game
                 float dist = Vector2.Distance(source, mid);
                 float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
 
-                float rs = cs, re = ce;
-                bool recorded = reflects && EchoReach.ClipToDisc(segment.A, segment.B, source.ToCore(), reachRadius, ref rs, ref re);
-                if (recorded)
-                {
-                    float recordedDist = Vector2.Distance(source, segment.PointAt((rs + re) * 0.5f).ToUnity());
-                    float recordedRevealTime = pressTime + 2f * recordedDist / Mathf.Max(0.001f, tuning.waveSpeed);
-                    _ledger.Record(segment.Id, rs, re, recordedRevealTime, pressTime);
-                }
+                bool recorded = reflects;
+                if (recorded) _ledger.Record(segment.Id, cs, ce, revealTime, pressTime);
                 _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, dist, slot, vertexStart, 4, recorded));
 
                 // Bridge the line-join gap, but only at a convex wall corner
