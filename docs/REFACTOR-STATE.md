@@ -1,8 +1,9 @@
 # Wave/echo refactor — state as of 17 Dec 2026
 
-Plan being implemented: `План упрощения системы волны и эха.md` (repo root).
-Worked plan with exact types, mesh layouts and shaders: `docs/refactor-plan-detailed.md`.
-Before/after frames for the visual gate: `docs/refactor-compare/`.
+Plan being implemented: `План упрощения системы волны и эха.md`.
+Worked plan with exact types, mesh layouts and shaders: `refactor-plan-detailed.md`.
+Before/after frames for the visual gate: `refactor-compare/`.
+All three now live in the game-artifacts folder under `refactor-history/` (see docs/README.md).
 
 Baseline before any work, at `6e3000f`: EditMode 181/181, PlayMode 60/60, console clean.
 
@@ -122,7 +123,7 @@ Two judgement calls the implementer made and reported, both correct:
 was blocked on the `StateOf(sampleIndex)` -> `StateAt(worldPoint)` test rewrites. PR #3
 turned all three flags on without those rewrites; stage 6 has now done them.)
 
-The user reviewed the before/after frames in `docs/refactor-compare/` and approved both
+The user reviewed the before/after frames in `refactor-compare/` and approved both
 the stage 2 reveal and the stage 3 wave shape, including the stage 3 change where a close
 wall now cuts the ring instead of the wave leaking through it.
 
@@ -158,7 +159,7 @@ segment 9 missing near (4.7,-3).
 ## The visual gate — settled
 
 Both shaders were compared against the stage 0 reference frame by frame and **approved by
-the user**. The frames are kept in `docs/refactor-compare/` with a README explaining each
+the user**. The frames are kept in `refactor-history/refactor-compare/` (game-artifacts) with a README explaining each
 pair, because this is the only gate that works here: shaders are not unit-testable in this
 project, and three times during this work a fully green suite sat over something visibly
 broken.

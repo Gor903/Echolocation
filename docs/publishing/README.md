@@ -1,5 +1,8 @@
 # Publishing — Echolocation
 
+> Paths like `Build/…` and `store-art/…` below are inside
+> `~/Desktop/games/game-artifacts/EchoLocation/` (outside the repo, see `docs/README.md`).
+
 The one place to answer "can we ship yet". Keep it true.
 
 **Current answer: not yet — the build and submission pack are done, but

@@ -3,19 +3,24 @@
 > Template. This is the index and the only document that links to the
 > others. If a document is not reachable from here, it is lost.
 
-Everything this project documents lives under this folder. Nothing
-documentary sits at the game root.
+Everything this project documents lives under this folder, apart from
+`findings.txt` at the root (Gor's playtest rules, which tests cite).
+
+Generated files and archives do **not** go in the repo. Builds, store
+art, screenshots, the design PDF/GIFs and the refactor history live in
+`~/Desktop/games/game-artifacts/EchoLocation/` (code: `Assets/Game/ArtifactPaths.cs`,
+override with the `ECHOLOCATION_ARTIFACTS` env var):
+`Build/`, `store-art/`, `shots/`, `playtest-findings/`, `design/`,
+`refactor-history/`.
 
 | Where | What |
 | --- | --- |
-| `design/` | the input documents, exactly as supplied — never edited |
 | `CONTRACT.md` | what those documents actually say, made buildable |
 | `DECISIONS.md` | the five irreversible choices, and the research behind them |
 | `ECHO-AUDIO.md` | how echo audio is triggered, mixed, and spatialized |
 | `ECHO-WAVE-LIFECYCLE.md` | the wave/echo rules (partly describes the old ray fan, see REFACTOR-STATE) |
 | `REFACTOR-STATE.md` | **start here for the code**: the visibility-polygon refactor and what changed |
-| `refactor-plan-detailed.md`, `refactor-compare/` | history: the refactor plan and its before/after frames |
-| `publishing/` | the submission pack: store text, art, privacy site, build notes |
+| `publishing/` | the submission pack: store text, privacy site, build notes |
 | `publishing/README.md` | **start here for "can we ship yet"** |
 
 ## Where the project stands

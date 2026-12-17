@@ -18,7 +18,8 @@ __pycache__/
 # IL2CPP native-build temp dir, leaks outside Library/ on some runs
 .utmp/
 
-# Gradle output leaked here by a build killed mid-run; real output is /Build/ (capital)
+# Gradle output leaked here by a build killed mid-run. Builds, store art and
+# screenshots go to ~/Desktop/games/game-artifacts/EchoLocation (ArtifactPaths.cs)
 /build/
 
 # local wrangler CLI cache, not project content

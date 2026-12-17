@@ -1,6 +1,6 @@
 # Contract — Echolocation
 
-Derived from `design/Echolocation_Game_Plan.pdf`, which is not edited.
+Derived from `design/Echolocation_Game_Plan.pdf` (in the game-artifacts folder, see README), which is not edited.
 Scope here is **stage 1 (MVP)** only: phases 0, 2–5 of the ship-game
 skill — "one room with some objects to test," per the user's own framing,
 matching the design doc's own "First version (MVP)" section exactly.
