@@ -52,13 +52,7 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
-            int variantCount = Mathf.Clamp(tuning.clipVariantCount, 1, EchoAudioMath.BakedCutoffsHz.Length);
-            _clipVariants = new AudioClip[variantCount];
-            for (int v = 0; v < variantCount; v++)
-            {
-                _clipVariants[v] = GenerateEchoClip(EchoAudioMath.BakedCutoffsHz[v]);
-            }
-            _ownVoiceClip = GenerateVoiceClip();
+            BuildClips(SoundSettings.Current);
 
             int cap = Mathf.Max(1, tuning.audioVoiceCap);
             _pool = new AudioSource[cap];
@@ -84,6 +78,42 @@ namespace EchoLocation.Game
             _ownVoiceSource.playOnAwake = false;
             _ownVoiceSource.spatialBlend = 0f;
             _ownVoiceSource.clip = _ownVoiceClip;
+        }
+
+        public void OnEnable() => SoundSettings.Changed += OnSoundChanged;
+
+        public void OnDisable() => SoundSettings.Changed -= OnSoundChanged;
+
+        private void OnSoundChanged(EchoSound sound)
+        {
+            if (_pool != null)
+            {
+                foreach (var src in _pool) { src.Stop(); src.clip = null; }
+            }
+            if (_ownVoiceSource != null) { _ownVoiceSource.Stop(); _ownVoiceSource.clip = null; }
+            BuildClips(sound);
+            if (_ownVoiceSource != null) _ownVoiceSource.clip = _ownVoiceClip;
+        }
+
+        // Builds the call clip and the per-cutoff echo clips for the chosen
+        // sound. Called in Awake and again whenever the player picks
+        // another sound in the menu; echo voices pick their clip at each
+        // TriggerEcho, so they switch over on the next echo.
+        private void BuildClips(EchoSound sound)
+        {
+            if (_clipVariants != null)
+            {
+                foreach (var old in _clipVariants) if (old != null) Destroy(old);
+            }
+            if (_ownVoiceClip != null) Destroy(_ownVoiceClip);
+
+            int variantCount = Mathf.Clamp(tuning.clipVariantCount, 1, EchoAudioMath.BakedCutoffsHz.Length);
+            _clipVariants = new AudioClip[variantCount];
+            for (int v = 0; v < variantCount; v++)
+            {
+                _clipVariants[v] = BuildEchoClip(sound, EchoAudioMath.BakedCutoffsHz[v]);
+            }
+            _ownVoiceClip = BuildCallClip(sound);
         }
 
         public void PlayOwnVoice()
@@ -140,26 +170,24 @@ namespace EchoLocation.Game
 
         private const int SampleRate = 44100;
 
-        // The player's call: a low, muffled horn blast (Core.HornSynth.Voice)
-        // instead of the old white-noise click.
-        private static AudioClip GenerateVoiceClip()
+        // The player's own call for the chosen sound (Core.EchoSounds).
+        public static AudioClip BuildCallClip(EchoSound sound)
         {
-            var data = HornSynth.Generate(HornSynth.Voice, SampleRate);
-            var clip = AudioClip.Create("EchoVoiceHorn", data.Length, 1, SampleRate, false);
+            var data = EchoSounds.Call(sound, SampleRate);
+            var clip = AudioClip.Create($"EchoCall_{sound}", data.Length, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
 
         // Stage 4: the per-distance low-pass is baked into each echo clip,
         // once per cutoff in BakedCutoffsHz, instead of a live
-        // AudioLowPassFilter per voice. The echo itself is a short swell of
-        // the same horn timbre (Core.HornSynth.Echo); far/bounced echoes get
-        // the lower-cutoff variants and so sound even more muffled.
-        private static AudioClip GenerateEchoClip(float cutoffHz)
+        // AudioLowPassFilter per voice; far/bounced echoes get the
+        // lower-cutoff variants and so sound duller.
+        private static AudioClip BuildEchoClip(EchoSound sound, float cutoffHz)
         {
-            var data = HornSynth.Generate(HornSynth.Echo, SampleRate);
-            HornSynth.LowPass(data, cutoffHz, SampleRate);
-            var clip = AudioClip.Create($"EchoHorn_{cutoffHz:F0}Hz", data.Length, 1, SampleRate, false);
+            var data = EchoSounds.Echo(sound, SampleRate);
+            EchoSounds.LowPass(data, cutoffHz, SampleRate);
+            var clip = AudioClip.Create($"EchoReturn_{sound}_{cutoffHz:F0}Hz", data.Length, 1, SampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
