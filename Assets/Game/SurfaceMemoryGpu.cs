@@ -14,9 +14,15 @@ namespace EchoLocation.Game
     {
         private const int RingSlotCount = 4;
         private const int TrailSlot = RingSlotCount;
+        // Red no-echo walls: built once in Initialize, lit by the shader
+        // only near the player (_PlayerPos), never by the wave.
+        private const int NoEchoSlot = TrailSlot + 1;
 
         public TuningAsset tuning;
         public RoomBuilder room;
+        // Set by GameBootstrap; no-echo walls light up near it. Null (tests)
+        // parks the shader's player position far away, so they stay dark.
+        public Transform player;
 
         // Assigned by SceneBuilder (D8: a real asset, not Shader.Find at
         // runtime) - slots 0..3 use revealMaterial, slot 4 (the trail) uses
@@ -79,6 +85,9 @@ namespace EchoLocation.Game
         private static readonly int GradientDecayId = Shader.PropertyToID("_GradientDecay");
         private static readonly int TrailFloorId = Shader.PropertyToID("_TrailFloor");
         private static readonly int TrailFadeSecondsId = Shader.PropertyToID("_TrailFadeSeconds");
+        private static readonly int PlayerPosId = Shader.PropertyToID("_PlayerPos");
+        private static readonly int NearFullId = Shader.PropertyToID("_NearFull");
+        private static readonly int NearRadiusId = Shader.PropertyToID("_NearRadius");
 
         private RevealLedger _ledger;
         private Mesh[] _meshes;
@@ -99,15 +108,16 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
-            _meshes = new Mesh[RingSlotCount + 1];
+            _meshes = new Mesh[NoEchoSlot + 1];
             _slotColors = new List<Color>[RingSlotCount];
             for (int i = 0; i < RingSlotCount; i++) _slotColors[i] = new List<Color>();
             for (int i = 0; i < _meshes.Length; i++)
             {
                 bool isTrail = i == TrailSlot;
-                var go = new GameObject(isTrail ? "Trail" : $"Reveal_{i}", typeof(MeshFilter), typeof(MeshRenderer));
+                bool isNoEcho = i == NoEchoSlot;
+                var go = new GameObject(isNoEcho ? "NoEchoWalls" : isTrail ? "Trail" : $"Reveal_{i}", typeof(MeshFilter), typeof(MeshRenderer));
                 go.transform.SetParent(transform, false);
-                var mesh = new Mesh { name = isTrail ? "SurfaceTrailMesh" : $"SurfaceRevealMesh_{i}" };
+                var mesh = new Mesh { name = isNoEcho ? "NoEchoWallMesh" : isTrail ? "SurfaceTrailMesh" : $"SurfaceRevealMesh_{i}" };
                 go.GetComponent<MeshFilter>().mesh = mesh;
                 var renderer = go.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = isTrail ? trailMaterial : revealMaterial;
@@ -137,6 +147,47 @@ namespace EchoLocation.Game
                 if (FindConvexCorner(all[i], atEnd: false, out var outA)) _convexAtStart[i] = outA;
                 if (FindConvexCorner(all[i], atEnd: true, out var outB)) _convexAtEnd[i] = outB;
             }
+            BuildNoEchoMesh();
+        }
+
+        // One strip per no-echo wall (reflectivity at or below RevealGate's
+        // floor), flagged near-mode (uv0.y = 1): the shader ignores the
+        // wave and lights it by the player's distance instead. Written
+        // directly, not via WriteMesh, so MeshRebuildCount stays Press()'s.
+        private void BuildNoEchoMesh()
+        {
+            _verts.Clear();
+            _colors.Clear();
+            _uv0.Clear();
+            _uv1.Clear();
+            _tris.Clear();
+            var color = tuning.noEchoWallColor;
+            float glowRadius = tuning.revealStripeWidthPx * CameraRig.WorldPerPixel();
+            foreach (var segment in room.Segments.All)
+            {
+                if (RevealGate.PassesReflectivity(segment.Reflectivity)) continue;
+                var outward = (-segment.Normal).ToUnity();
+                var a = segment.A.ToUnity();
+                var b = segment.B.ToUnity();
+                AppendChunkVertices(a, b, outward, color, a, 0f, segment.Reflectivity, near: true);
+                if (IsConvexCorner(segment, atEnd: false, out var otherOutA))
+                    AppendCornerGlow(a, outward, otherOutA, color, a, 0f, segment.Reflectivity, glowRadius, near: true);
+                if (IsConvexCorner(segment, atEnd: true, out var otherOutB))
+                    AppendCornerGlow(b, outward, otherOutB, color, b, 0f, segment.Reflectivity, glowRadius, near: true);
+            }
+            var mesh = _meshes[NoEchoSlot];
+            mesh.Clear();
+            mesh.SetVertices(_verts);
+            mesh.SetColors(_colors);
+            mesh.SetUVs(0, _uv0);
+            mesh.SetUVs(1, _uv1);
+            mesh.SetTriangles(_tris, 0);
+            // The strip is extruded in the vertex shader, so pad the bounds
+            // or a wall at the screen edge gets culled.
+            mesh.RecalculateBounds();
+            var bounds = mesh.bounds;
+            bounds.Expand(2f);
+            mesh.bounds = bounds;
         }
 
         // Test/introspection accessor: slots 0..3 are the reveal ring,
@@ -158,6 +209,10 @@ namespace EchoLocation.Game
             Shader.SetGlobalFloat(GradientDecayId, tuning.revealGradientDecay);
             Shader.SetGlobalFloat(TrailFloorId, tuning.trailFloor);
             Shader.SetGlobalFloat(TrailFadeSecondsId, tuning.trailFadeSeconds);
+            Vector2 playerPos = player != null ? (Vector2)player.position : new Vector2(1e6f, 1e6f);
+            Shader.SetGlobalVector(PlayerPosId, new Vector4(playerPos.x, playerPos.y, 0f, 0f));
+            Shader.SetGlobalFloat(NearFullId, tuning.noEchoNearFull);
+            Shader.SetGlobalFloat(NearRadiusId, tuning.noEchoNearRadius);
         }
 
 
@@ -401,8 +456,9 @@ namespace EchoLocation.Game
         }
 
         private void AppendChunkVertices(Vector2 start, Vector2 end, Vector2 outward, Color color,
-            Vector2 source, float tPress, float reflectivity)
+            Vector2 source, float tPress, float reflectivity, bool near = false)
         {
+            float nearFlag = near ? 1f : 0f;
             int baseIndex = _verts.Count;
             var c = new Color(color.r, color.g, color.b, 1f);
             var uv1 = new Vector4(source.x, source.y, tPress, reflectivity);
@@ -414,10 +470,10 @@ namespace EchoLocation.Game
 
             _colors.Add(c); _colors.Add(c); _colors.Add(c); _colors.Add(c);
 
-            _uv0.Add(new Vector4(0f, 0f, outward.x, outward.y));
-            _uv0.Add(new Vector4(1f, 0f, outward.x, outward.y));
-            _uv0.Add(new Vector4(0f, 0f, outward.x, outward.y));
-            _uv0.Add(new Vector4(1f, 0f, outward.x, outward.y));
+            _uv0.Add(new Vector4(0f, nearFlag, outward.x, outward.y));
+            _uv0.Add(new Vector4(1f, nearFlag, outward.x, outward.y));
+            _uv0.Add(new Vector4(0f, nearFlag, outward.x, outward.y));
+            _uv0.Add(new Vector4(1f, nearFlag, outward.x, outward.y));
 
             _uv1.Add(uv1); _uv1.Add(uv1); _uv1.Add(uv1); _uv1.Add(uv1);
 
@@ -435,15 +491,16 @@ namespace EchoLocation.Game
         // exactly where placed). Bleeds over the notch an unmitred line
         // join leaves, without the wall's own straight edge moving.
         private void AppendCornerGlow(Vector2 corner, Vector2 outwardA, Vector2 outwardB, Color color, Vector2 source,
-            float tPress, float reflectivity, float radius)
+            float tPress, float reflectivity, float radius, bool near = false)
         {
+            float nearFlag = near ? 1f : 0f;
             int baseIndex = _verts.Count;
             var c = new Color(color.r, color.g, color.b, 1f);
             var uv1 = new Vector4(source.x, source.y, tPress, reflectivity);
 
             _verts.Add(new Vector3(corner.x, corner.y, 0f));
             _colors.Add(c);
-            _uv0.Add(new Vector4(0f, 0f, 0f, 0f));
+            _uv0.Add(new Vector4(0f, nearFlag, 0f, 0f));
             _uv1.Add(uv1);
 
             // Sweep the short way from one wall's outward normal to the
@@ -456,7 +513,7 @@ namespace EchoLocation.Game
                 var p = corner + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
                 _verts.Add(new Vector3(p.x, p.y, 0f));
                 _colors.Add(c);
-                _uv0.Add(new Vector4(1f, 0f, 0f, 0f));
+                _uv0.Add(new Vector4(1f, nearFlag, 0f, 0f));
                 _uv1.Add(uv1);
             }
 

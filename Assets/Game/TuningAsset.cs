@@ -51,6 +51,13 @@ namespace EchoLocation.Game
         // counted from the moment the live hold+fade cycle ends - set at
         // the user's request so an old memory doesn't linger forever.
         public float trailFadeSeconds = 15f;
+        // No-echo walls (reflectivity 0): drawn red, never lit by the
+        // wave, only shown while the player is close (Gor, 17 Dec). Fully
+        // lit within noEchoNearFull metres of the player, fading to nothing
+        // at noEchoNearRadius.
+        public Color noEchoWallColor = new Color(0.95f, 0.15f, 0.12f, 1f);
+        public float noEchoNearFull = 0.5f;
+        public float noEchoNearRadius = 1.2f;
         // Extra attenuation on a reflected wave's ring fan, on top of
         // bounceKeep * reflectivity - mirror rings read as visually
         // secondary to the direct wave, not just dimmer by the same amount

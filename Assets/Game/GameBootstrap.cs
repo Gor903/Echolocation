@@ -19,6 +19,7 @@ namespace EchoLocation.Game
         {
             room.Build();
 
+            surfaceMemoryGpu.player = player.transform;
             surfaceMemoryGpu.Initialize();
 
             // IInputSource is an interface, so Unity can't serialize it: wire
