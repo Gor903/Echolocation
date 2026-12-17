@@ -32,7 +32,7 @@ namespace EchoLocation.Tests
             Assert.Greater(voice.Length, echo.Length);
             Assert.LessOrEqual(Peak(voice), 1f);
             Assert.LessOrEqual(Peak(echo), 1f);
-            Assert.Greater(Peak(voice), 0.5f);
+            Assert.Greater(Peak(voice), 0.4f);
         }
 
         [Test]

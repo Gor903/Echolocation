@@ -2,7 +2,7 @@ using System;
 
 namespace EchoLocation.Core
 {
-    // Procedural low "war horn" tone used for the player's voice and its
+    // Procedural soft, breathy low "huuu" tone used for the player's voice and its
     // echoes (replaces the old white-noise click). A sum of decaying
     // harmonics on a low fundamental, a small upward pitch scoop at the
     // start (the way a blown horn settles onto its note), slow vibrato, a
@@ -25,23 +25,26 @@ namespace EchoLocation.Core
             public float BreathNoise;
             public float ToneCutoffHz;
             public float Peak;
+            // Harmonic k is weighted 1/k^HarmonicRolloff: higher = rounder, more "oo".
+            public float HarmonicRolloff;
         }
 
         // The player's own call: a full, sustained horn blast.
         public static Settings Voice => new Settings
         {
-            FundamentalHz = 98f,      // G2
-            DurationSeconds = 0.75f,
-            AttackSeconds = 0.07f,
-            ReleaseSeconds = 0.3f,
+            FundamentalHz = 110f,     // A2
+            DurationSeconds = 0.95f,
+            AttackSeconds = 0.2f,     // slow swell in, no hard start
+            ReleaseSeconds = 0.45f,
             DecayPerSecond = 0f,
-            ScoopSemitones = 1.5f,
-            ScoopSeconds = 0.12f,
-            VibratoHz = 5f,
-            VibratoDepth = 0.006f,
-            BreathNoise = 0.04f,
-            ToneCutoffHz = 900f,
-            Peak = 0.9f,
+            ScoopSemitones = 0.7f,
+            ScoopSeconds = 0.2f,
+            VibratoHz = 4.5f,
+            VibratoDepth = 0.005f,
+            BreathNoise = 0.12f,      // airy "h" in "huuu"
+            ToneCutoffHz = 520f,
+            Peak = 0.7f,
+            HarmonicRolloff = 2.4f,
         };
 
         // A returning echo: the same horn timbre, but a short, soft swell
@@ -49,18 +52,19 @@ namespace EchoLocation.Core
         // instead of a wall of sound.
         public static Settings Echo => new Settings
         {
-            FundamentalHz = 98f,
-            DurationSeconds = 0.32f,
-            AttackSeconds = 0.025f,
-            ReleaseSeconds = 0.08f,
-            DecayPerSecond = 9f,
+            FundamentalHz = 110f,
+            DurationSeconds = 0.45f,
+            AttackSeconds = 0.07f,
+            ReleaseSeconds = 0.15f,
+            DecayPerSecond = 6f,
             ScoopSemitones = 0f,
             ScoopSeconds = 0f,
-            VibratoHz = 5f,
+            VibratoHz = 4.5f,
             VibratoDepth = 0.004f,
-            BreathNoise = 0.02f,
-            ToneCutoffHz = 700f,
-            Peak = 0.85f,
+            BreathNoise = 0.08f,
+            ToneCutoffHz = 450f,
+            Peak = 0.65f,
+            HarmonicRolloff = 2.6f,
         };
 
         private const int Harmonics = 10;
@@ -90,8 +94,7 @@ namespace EchoLocation.Core
                 float tone = 0f;
                 for (int k = 1; k <= Harmonics; k++)
                 {
-                    // Brass-ish: odd and even harmonics, falling off gently.
-                    tone += MathF.Sin((float)(phase * k)) / MathF.Pow(k, 1.1f);
+                    tone += MathF.Sin((float)(phase * k)) / MathF.Pow(k, s.HarmonicRolloff);
                 }
                 tone += s.BreathNoise * 4f * (float)(rng.NextDouble() * 2.0 - 1.0);
 
