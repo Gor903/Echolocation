@@ -39,6 +39,7 @@ namespace EchoLocation.Game
             // work too.
             player.InputSource = new CombinedInputSource(touchUi, player.InputSource ?? new InputSystemSource());
             player.VoiceBlockedUntil = () => waveSystem.VoiceBlockedUntil;
+            player.Walls = () => room.Segments;
             if (touchUi != null)
             {
                 SonarStyle.TouchControls(touchUi.joystickBackground, touchUi.joystickKnob,

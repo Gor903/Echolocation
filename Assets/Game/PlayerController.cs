@@ -23,6 +23,13 @@ namespace EchoLocation.Game
         // a Func, not a serialized reference, so it needs no scene rebuild.
         public System.Func<float> VoiceBlockedUntil;
 
+        // The room's edges (walls, objects, closed doors), wired from
+        // GameBootstrap. When set, movement is resolved against them with
+        // Core.PlayerMotion instead of a physics cast: the cast missed an
+        // edge the circle was already touching, so the player could slip
+        // through a thin wall (Gor, 17 Dec).
+        public System.Func<RoomSegments> Walls;
+
         public void Awake()
         {
             _rb = GetComponent<Rigidbody2D>();
@@ -55,6 +62,18 @@ namespace EchoLocation.Game
             var axis = InputSource.MoveAxis;
             if (axis.sqrMagnitude > 1f) axis.Normalize();
             var delta = axis * tuning.moveSpeed * Time.fixedDeltaTime;
+
+            var walls = Walls != null ? Walls() : null;
+            if (walls != null)
+            {
+                if (delta.sqrMagnitude <= 0f) return;
+                var from = _rb.position.ToCore();
+                var moved = PlayerMotion.Move(from, delta.ToCore(), walls.All, tuning.playerRadius, out bool touched);
+                // Bump only when walking into the wall, not sliding along it.
+                if (touched && Vec2.Distance(from, moved) < 0.5f * delta.magnitude) PlayBump();
+                _rb.MovePosition(moved.ToUnity());
+                return;
+            }
 
             var target = _rb.position + delta;
             var hits = _castHits;
