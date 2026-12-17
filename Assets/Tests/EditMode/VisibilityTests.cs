@@ -265,6 +265,62 @@ namespace EchoLocation.Tests
                 "segment 26 should be visible across essentially its whole length");
         }
 
+        // Same 116-segment construction CompareToBruteForce.Run uses: the
+        // hotel layout plus 4 sixteen-gon pillars down the corridor - segment
+        // ids 0-51 are the hotel's own walls, matching HotelCorridor_Segment26
+        // and every other hotel-indexed test below.
+        private static RoomSegments HotelWithPillars()
+        {
+            var layout = HotelLayout.Default;
+            var sources = new List<SegmentSource>
+            {
+                new SegmentSource(layout.Points, true, layout.EdgeReflectivity, 0),
+            };
+            for (int i = 0; i < 4; i++)
+                sources.Add(new SegmentSource(RoomSegments.Ngon(new Vec2(2f + i * 3f, -1.0f), 0.35f, 16), false, null, 3));
+            return RoomSegments.From(sources);
+        }
+
+        [Test]
+        public void HotelCorridor_Segment50_IsVisibleFromTheFarEndOfTheCorridor_AcrossEssentiallyItsWholeLength()
+        {
+            // Regression: segment 50 ((1.95,1.25)-(-3,1.25), 4.95 m, the
+            // corridor's own far top wall) used to vanish ENTIRELY from this
+            // origin - an unrelated, much nearer segment (room 1's left wall,
+            // id 11) won the active-set ordering across segment 50's whole
+            // angular span because its own true span boundary happened to
+            // land within AngleEpsilon of segment 50's neighbour's boundary,
+            // and the comparator's nudged probe read that nearer neighbour as
+            // "not hit" (infinite distance) instead of still-nearer.
+            var segments = HotelWithPillars();
+            var intervals = new List<VisibleInterval>();
+            Visibility.Compute(new Vec2(13.7f, 1.2f), segments, MaxRadius, intervals);
+
+            Assert.IsTrue(intervals.Exists(iv => iv.SegmentId == 50),
+                "segment 50 should be reported visible, not dropped entirely");
+            var found = intervals.Find(iv => iv.SegmentId == 50);
+            Assert.Greater(found.T1 - found.T0, 0.9f,
+                "segment 50 should be visible across essentially its whole length");
+        }
+
+        [Test]
+        public void HotelCorridor_Segment11_IsNotFalselyLitThroughTwoUnrelatedRooms()
+        {
+            // Regression: from just outside room 0's doorway, the sweep used
+            // to report 1.70 m of room 1's own left wall (segment 11, far
+            // down the corridor, behind room 0's own right wall and the solid
+            // corridor wall between the two doorways) as visible - the same
+            // active-set ordering bug as segment 50 above, just the other
+            // segment in the mis-ordered pair. Room 1's left wall is wholly
+            // occluded from here; it must not appear at all.
+            var segments = HotelWithPillars();
+            var intervals = new List<VisibleInterval>();
+            Visibility.Compute(new Vec2(-1.6f, -0.6f), segments, MaxRadius, intervals);
+
+            Assert.IsFalse(intervals.Exists(iv => iv.SegmentId == 11),
+                "segment 11 (room 1's left wall) is fully occluded from this origin and must not be reported visible");
+        }
+
         [Test]
         public void Compute_AllSegmentsDegenerate_ReturnsEmptyPolygon_InsteadOfCrashing()
         {

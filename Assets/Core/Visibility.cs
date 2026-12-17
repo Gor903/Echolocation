@@ -51,6 +51,7 @@ namespace EchoLocation.Core
         private const float AngleEpsilon = 1e-3f;
         private const float AngleSlack = 1e-6f; // must stay well below AngleEpsilon or a perturbed "just past the corner" event ties back into the span it was meant to leave
 
+        private const int ExtraChecks = 2;
         public static int LastSegmentTestCount { get; private set; }
 
         public static VisibilityPolygon Compute(Vec2 origin, RoomSegments segments, float maxRadius, List<VisibleInterval> intervals)
@@ -146,7 +147,7 @@ namespace EchoLocation.Core
             // active - the nearest one can be read off the front of the set
             // in O(1), and the set kept ordered with O(log n) insert/remove
             // instead of an O(n) rescan at every event.
-            var comparer = new ActiveSetComparer(all, o);
+            var comparer = new ActiveSetComparer(all, o, spanLo, spanWidth);
             var active = new List<int>(); // sorted nearest-first; stays small (only the segments currently crossing the ray), so array insert/remove is cheap despite being O(k)
 
             // The seam sits inside segment 0's own span on purpose (see the
@@ -245,6 +246,7 @@ namespace EchoLocation.Core
                 float bestDist = maxRadius;
                 Vec2 bestPoint = o + dir * maxRadius;
 
+                int extra = -1;
                 foreach (int segId in active)
                 {
                     if (RayHit(o, dir, all[segId], out float dist, out _))
@@ -255,8 +257,9 @@ namespace EchoLocation.Core
                             bestSeg = segId;
                             bestPoint = o + dir * dist;
                         }
-                        break; // active is nearest-first and segments never cross - the first hit is the closest
+                        if (extra < 0) extra = ExtraChecks;
                     }
+                    if (extra >= 0 && extra-- == 0) break;
                     // else: this segment's own span just barely excludes this exact probe - try the next nearest
                 }
 
@@ -314,9 +317,21 @@ namespace EchoLocation.Core
 
                 // A genuine occluder transition - re-cast at the exact,
                 // unperturbed boundary angle rather than trusting whatever
-                // the perturbed probe ray happened to hit.
+                // the perturbed probe ray happened to hit. Cast at
+                // outsideAngle (the occluder's own transition, just
+                // confirmed above to genuinely fall within segId's span),
+                // not eventExact[boundaryIdx] - when another segment's own
+                // perturbed sub-event happens to land within AngleEpsilon of
+                // this one (ordinary scene coincidence, not a shared
+                // vertex), boundaryIdx's slot in eventExact can silently
+                // belong to that OTHER segment instead, aiming the recast at
+                // an angle outside segId's own geometry entirely, which then
+                // misses and falls through to the wrong lowEndT/highEndT
+                // (verified: a corridor wall two doors down from the one
+                // that actually occludes it, 0.0007 rad away, reported as a
+                // bogus full-length interval).
                 var seg = all[segId];
-                var dir = Vec2.FromAngle(eventExact[boundaryIdx]);
+                var dir = Vec2.FromAngle(outsideAngle);
                 if (RayHit(o, dir, seg, out _, out float t))
                 {
                     return t;
@@ -327,6 +342,31 @@ namespace EchoLocation.Core
             var claimed = new bool[n];
             foreach (var run in rawRuns)
             {
+                // A run that never advances past its own starting probe
+                // angle (startIdx and endIdx land at the exact same theta,
+                // and the run does not wrap around the seam) is an artifact
+                // of an exact tie at a shared vertex - two segments'
+                // boundaries coincide there, and scanning the active set in
+                // whatever order it happens to hold arbitrarily handed this
+                // one segment that single coincident event, not a genuine
+                // angular stretch where it was ever truly the nearest thing.
+                // Resolving its boundaries would read BOTH neighbours as "my
+                // own span ending here" (true on both sides for a run this
+                // degenerate) and manufacture a bogus full-length interval
+                // out of a single tied point (verified: a corridor wall and
+                // its own adjoining door jamb tied at the corner they
+                // share) - so it is skipped before ever reaching
+                // ResolveBoundary. A wraparound-stitched run (startIdx >
+                // endIdx after the merge above) is exempt: segment 0's own
+                // span is deliberately split across the array's two ends
+                // (see the comment on Unwrap), and its closing piece can
+                // legitimately be just as narrow without being a tie
+                // artifact.
+                if (run.startIdx <= run.endIdx && eventTheta[run.endIdx] - eventTheta[run.startIdx] <= AngleSlack)
+                {
+                    continue;
+                }
+
                 claimed[run.seg] = true;
                 int outsideBefore = (run.startIdx - 1 + eventCount) % eventCount;
                 int outsideAfter = (run.endIdx + 1) % eventCount;
@@ -562,22 +602,64 @@ namespace EchoLocation.Core
                 }
             }
 
-            public ActiveSetComparer(IReadOnlyList<Segment> all, Vec2 origin)
+            private readonly float[] _spanLo;
+            private readonly float[] _spanWidth;
+
+            public ActiveSetComparer(IReadOnlyList<Segment> all, Vec2 origin, float[] spanLo, float[] spanWidth)
             {
                 _all = all;
                 _origin = origin;
+                _spanLo = spanLo;
+                _spanWidth = spanWidth;
             }
 
             public int Compare(int a, int b)
             {
                 if (a == b) return 0;
-                int cmp = DistanceAt(a).CompareTo(DistanceAt(b));
+                bool hitA = RayHit(_origin, _dir, _all[a], out float da, out _);
+                bool hitB = RayHit(_origin, _dir, _all[b], out float db, out _);
+                if (!hitA || !hitB)
+                {
+                    // The shared probe angle sits outside (or right at the
+                    // edge of) one of the two spans - an unrelated
+                    // transition's nudge landed past the other segment's own
+                    // end, or the two meet at a shared vertex. Segments never
+                    // cross, so their relative order is the same everywhere
+                    // their spans overlap: re-compare at the middle of that
+                    // overlap instead of reading a miss as "infinitely far".
+                    if (TryOverlapMid(a, b, out float mid))
+                    {
+                        var dir = Vec2.FromAngle(mid);
+                        hitA = RayHit(_origin, dir, _all[a], out da, out _);
+                        hitB = RayHit(_origin, dir, _all[b], out db, out _);
+                    }
+                }
+                if (!hitA) da = float.PositiveInfinity;
+                if (!hitB) db = float.PositiveInfinity;
+                int cmp = da.CompareTo(db);
                 return cmp != 0 ? cmp : a.CompareTo(b);
             }
 
-            private float DistanceAt(int segId)
+            private const float MinOverlap = 2f * AngleSlack;
+
+            private bool TryOverlapMid(int a, int b, out float mid)
             {
-                return RayHit(_origin, _dir, _all[segId], out float dist, out _) ? dist : float.PositiveInfinity;
+                float rel = NormalizeUpward(_spanLo[b] - _spanLo[a]);
+                if (rel <= _spanWidth[a])
+                {
+                    if (MathF.Min(_spanWidth[a], rel + _spanWidth[b]) - rel < MinOverlap) { mid = 0f; return false; }
+                    mid = _spanLo[a] + 0.5f * (rel + MathF.Min(_spanWidth[a], rel + _spanWidth[b]));
+                    return true;
+                }
+                rel = NormalizeUpward(_spanLo[a] - _spanLo[b]);
+                if (rel <= _spanWidth[b])
+                {
+                    if (MathF.Min(_spanWidth[b], rel + _spanWidth[a]) - rel < MinOverlap) { mid = 0f; return false; }
+                    mid = _spanLo[b] + 0.5f * (rel + MathF.Min(_spanWidth[b], rel + _spanWidth[a]));
+                    return true;
+                }
+                mid = 0f;
+                return false;
             }
         }
 
