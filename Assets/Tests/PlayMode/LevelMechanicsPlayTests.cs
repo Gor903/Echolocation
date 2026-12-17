@@ -46,7 +46,8 @@ namespace EchoLocation.Tests
             yield return null;
             Assert.AreEqual(1, _boot.Level.KeysHeld);
 
-            DebugSeams.ForcePlayerAt(_player, new Vector2(0.5f, 0f));
+            // Door's left face is x = 0.92; stand within reach of it.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(0.92f - _room.tuning.playerRadius - 0.1f, 0f));
             yield return null;
             Assert.IsTrue(_room.IsDoorOpen(0));
             Assert.IsFalse(_room.Doors[0].GetComponent<Collider2D>().enabled);
@@ -80,7 +81,7 @@ namespace EchoLocation.Tests
             yield return Load("09-deadly-red");
             Assert.IsTrue(_boot.Level.Level.RedKills);
             // Box at (-2.5,-1.2), 0.8 wide: its left face is x = -2.9.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-2.9f - 0.32f, -1.2f));
+            DebugSeams.ForcePlayerAt(_player, new Vector2(-2.9f - _room.tuning.playerRadius - 0.02f, -1.2f));
             yield return null;
             Assert.IsTrue(_boot.Level.Dead);
             Assert.IsFalse(_player.enabled);
@@ -90,7 +91,7 @@ namespace EchoLocation.Tests
         public IEnumerator RedWalls_AreHarmless_BeforeTheDangerStage()
         {
             yield return Load("04-red-walls");
-            DebugSeams.ForcePlayerAt(_player, new Vector2(3f - 0.32f, 0f));
+            DebugSeams.ForcePlayerAt(_player, new Vector2(3f - _room.tuning.playerRadius - 0.02f, 0f));
             yield return null;
             Assert.IsFalse(_boot.Level.Dead);
         }

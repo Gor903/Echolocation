@@ -127,11 +127,13 @@ namespace EchoLocation.Tests
             Assert.IsTrue(meshRenderer.enabled, "a running wave is drawn");
 
             DebugSeams.AdvanceClock(LifeSeconds + 0.1f);
+            yield return null; // resumes before LateUpdate: let a whole frame pass
             yield return null;
             Assert.AreEqual(0, _wave.ActiveVisibilityWaves.Count);
             Assert.IsFalse(meshRenderer.enabled, "a finished wave must not be drawn");
 
             _wave.EmitVoice(PartialReflectivityRoomCentre);
+            yield return null;
             yield return null;
             Assert.IsTrue(meshRenderer.enabled, "the next press is drawn again");
         }
