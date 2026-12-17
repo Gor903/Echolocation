@@ -75,7 +75,6 @@ namespace EchoLocation.Tests
             _audioGo.SetActive(false);
             _audio = _audioGo.AddComponent<EchoAudio>();
             _audio.tuning = _tuning;
-            _audio.room = _room;
             _audioGo.SetActive(true);
 
             _playerGo = new GameObject("TestPlayer");

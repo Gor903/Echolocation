@@ -126,16 +126,6 @@ namespace EchoLocation.Tests
             Assert.AreEqual(40, VisiblePointsOn(segments, poly, WallFG, 40));
         }
 
-        // Rule 3: "wave touches one object then touches second object it
-        // should disappear" - a bounced path never counts as an echo.
-        [Test]
-        public void Rule3_AnEchoThatBouncedOffAnotherSurfaceFirst_NeverReveals()
-        {
-            Assert.IsTrue(RevealGate.IsDirectEcho(0));
-            Assert.IsFalse(RevealGate.IsDirectEcho(1));
-            Assert.IsFalse(RevealGate.IsDirectEcho(2));
-        }
-
         // "if one wave is running, second one can't be started, it will
         // have duration between one and next waves". blockedUntil is how
         // WaveSystem.VoiceBlockedUntil computes it: end of the running wave's

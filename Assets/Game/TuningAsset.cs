@@ -3,70 +3,37 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // The ScriptableObject half of "settings are code": wraps Core.TuningData
-    // so every numeric constant can be edited as an asset without a checkbox
-    // anyone has to remember to tick.
+    // Every tunable number in the game, edited as one asset
+    // (Assets/Settings/Tuning.asset).
     [CreateAssetMenu(fileName = "Tuning", menuName = "EchoLocation/Tuning")]
     public class TuningAsset : ScriptableObject
     {
         public float waveSpeed = 2f;
-        public int rayCount = 480;
-        public int ringCount = 4;
         public float[] ringStrengths = { 1f, 0.6f, 0.35f, 0.18f };
         public float ringSpacingPx = 7f;
         public float lineWidthPx = 1.5f;
         public float lifeSeconds = 1f;
         public float bounceKeep = 0.6f;
-        public int maxDrawnBounces = 1;
         public float holdSeconds = 4f;
         public float fadeSeconds = 3f;
         public float voiceCooldown = 0.5f;
         public float moveSpeed = 2.2f;
         public float playerRadius = 0.3f;
-        public int objectCountMin = 5;
         public int objectCountMax = 8;
-        public float sampleSpacing = 0.25f;
-        public float maxSegment = 1.5f;
-        public int bisectSteps = 6;
-        public int maxExtraRays = 2000;
-        public int maxConcurrentWaves = 1;
         public int audioVoiceCap = 16;
-        public int maxLineCastsPerFrame = 64;
         public float distanceFadeStart = 0f;
-
-        // Concave-corner interference (docs/ECHO-WAVE-LIFECYCLE.md phase 1
-        // "the reverse case") - see Assets/Core/Interference.cs.
-        public float interferenceWavelength = 1.0f;
-        public float interferenceDepth = 1.0f;
-        public float interferenceRadius = 2.0f;
-        public float interferenceRevealFloor = 0.35f;
-        public float interferenceMinGain = 0.0f;
-        public float interferenceMaxGain = 1.8f;
 
         // Perceptual exponent on the shared visual/audio fade curve so
         // distant echoes don't go silent too fast (one shared fadeStart,
         // see Assets/Core/EchoAudioMath.cs).
         public float audioFadeGamma = 0.5f;
 
-        // WallRuler (always-on measurement overlay, debug scenes only - no
-        // longer built into the shipping Gameplay scene): a minor tick
-        // every world unit, a labelled major tick every 5th one - dense
-        // enough to read precisely, sparse enough for the labels not to
-        // overlap along this room's shortest wall (~4 units).
-        public float rulerMinorIntervalWorld = 1f;
-        public int rulerMajorEvery = 5;
-        public float rulerMinorTickLengthPx = 6f;
-        public float rulerMajorTickLengthPx = 14f;
-        public float rulerDigitSizePx = 16f;
-
-        // SurfaceMemory's revealed-wall stripe: a wide band (not a hairline)
-        // spanning from the room-facing edge (crisp, full brightness) out
-        // across this width toward the exterior side, where it fades to 0
-        // along an exponential curve (Assets/Core/GradientFalloff.cs), not
-        // a straight ramp - a glow, not a tape-measure line.
+        // The revealed-wall stripe (SurfaceReveal.shader): a wide band from
+        // the room-facing edge (crisp, full brightness) out across this
+        // width, fading to 0 along an exponential curve - a glow, not a
+        // tape-measure line.
         public float revealStripeWidthPx = 30f;
         public Color revealColor = new Color(0.25f, 0.85f, 0.95f, 1f);
-        public int revealGradientSteps = 8;
         public float revealGradientDecay = 4.5f;
 
         // Longest a single reveal-strip chunk may be, in world metres - the
@@ -81,18 +48,6 @@ namespace EchoLocation.Game
         // counted from the moment the live hold+fade cycle ends - set at
         // the user's request so an old memory doesn't linger forever.
         public float trailFadeSeconds = 15f;
-        // Sides in the regular polygon RoomSegmentsFactory stands the
-        // pillar's circle in for (RoomSegments.Ngon) - reserved for Stage 2's
-        // own consumers; RoomSegmentsFactory.From's own default (16) already
-        // matches this value.
-        public int pillarSegmentCount = 16;
-        // Stage 3 (visibility-polygon refactor, D1): side-by-side with the
-        // ray-fan WaveRenderer, picked by GameBootstrap. Default false - the
-        // game is byte-for-byte unchanged until this flips. Not mirrored
-        // into Core.TuningData: only Game-layer code (WaveSystem,
-        // WaveRendererGpu) reads it.
-        public bool useGpuWaveRenderer = false;
-
         // Extra attenuation on a reflected wave's ring fan, on top of
         // bounceKeep * reflectivity - mirror rings read as visually
         // secondary to the direct wave, not just dimmer by the same amount
@@ -117,41 +72,5 @@ namespace EchoLocation.Game
         // echo by EchoAudioMath.ClipVariant instead of a live AudioLowPassFilter.
         public int clipVariantCount = 4;
 
-        public TuningData ToCore() => new TuningData
-        {
-            WaveSpeed = waveSpeed,
-            RayCount = rayCount,
-            RingCount = ringCount,
-            RingStrengths = ringStrengths,
-            RingSpacingPx = ringSpacingPx,
-            LineWidthPx = lineWidthPx,
-            LifeSeconds = lifeSeconds,
-            BounceKeep = bounceKeep,
-            // Only two values are meaningful since step 2 removed second-
-            // order reflection: 0 (direct only) or 1 (single reflection).
-            MaxDrawnBounces = Mathf.Clamp(maxDrawnBounces, 0, 1),
-            HoldSeconds = holdSeconds,
-            FadeSeconds = fadeSeconds,
-            VoiceCooldown = voiceCooldown,
-            MoveSpeed = moveSpeed,
-            PlayerRadius = playerRadius,
-            ObjectCountMin = objectCountMin,
-            ObjectCountMax = objectCountMax,
-            SampleSpacing = sampleSpacing,
-            MaxSegment = maxSegment,
-            BisectSteps = bisectSteps,
-            MaxExtraRays = maxExtraRays,
-            MaxConcurrentWaves = maxConcurrentWaves,
-            AudioVoiceCap = audioVoiceCap,
-            MaxLineCastsPerFrame = maxLineCastsPerFrame,
-            DistanceFadeStart = distanceFadeStart,
-            InterferenceWavelength = interferenceWavelength,
-            InterferenceDepth = interferenceDepth,
-            InterferenceRadius = interferenceRadius,
-            InterferenceRevealFloor = interferenceRevealFloor,
-            InterferenceMinGain = interferenceMinGain,
-            InterferenceMaxGain = interferenceMaxGain,
-            AudioFadeGamma = audioFadeGamma,
-        };
     }
 }

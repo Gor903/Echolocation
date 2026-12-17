@@ -13,8 +13,6 @@ MonoBehaviour:
   m_Name: Tuning
   m_EditorClassIdentifier: EchoLocation.Game::EchoLocation.Game.TuningAsset
   waveSpeed: 5
-  rayCount: 480
-  ringCount: 4
   ringStrengths:
   - 1
   - 0.6
@@ -24,43 +22,21 @@ MonoBehaviour:
   lineWidthPx: 1.5
   lifeSeconds: 1.5
   bounceKeep: 0.6
-  maxDrawnBounces: 1
   holdSeconds: 4
   fadeSeconds: 3
   voiceCooldown: 0.5
   moveSpeed: 2.2
   playerRadius: 0.3
-  objectCountMin: 5
   objectCountMax: 8
-  sampleSpacing: 0.25
-  maxSegment: 1.5
-  bisectSteps: 6
-  maxExtraRays: 3000
-  maxConcurrentWaves: 1
   audioVoiceCap: 16
-  maxLineCastsPerFrame: 64
   distanceFadeStart: 0
-  interferenceWavelength: 1
-  interferenceDepth: 1
-  interferenceRadius: 2
-  interferenceRevealFloor: 0.35
-  interferenceMinGain: 0
-  interferenceMaxGain: 1.8
   audioFadeGamma: 0.5
-  rulerMinorIntervalWorld: 1
-  rulerMajorEvery: 5
-  rulerMinorTickLengthPx: 6
-  rulerMajorTickLengthPx: 14
-  rulerDigitSizePx: 16
   revealStripeWidthPx: 30
   revealColor: {r: 0.25, g: 0.85, b: 0.95, a: 1}
-  revealGradientSteps: 8
   revealGradientDecay: 4.5
   revealChunkMeters: 0.5
   trailFloor: 0.12
   trailFadeSeconds: 15
-  pillarSegmentCount: 16
-  useGpuWaveRenderer: 1
   mirrorStrengthScale: 0.5
   ringMinAlpha: 0.25
   ringEndWidthScale: 0.6

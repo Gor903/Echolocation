@@ -12,8 +12,9 @@ namespace EchoLocation.Game
     // EchoEquationTest, every PlayMode test) is completely unaffected.
     public enum LayoutKind { SingleRoom, HotelCorridor }
 
-    // Builds the room polygon, drops objects, and the flat sample-point set
-    // the echo scheduler reduces ray hits onto - all from code, never by hand.
+    // Builds the room polygon and drops objects (colliders for movement),
+    // and flattens both into Segments for Visibility.Compute - all from
+    // code, never by hand.
     public class RoomBuilder : MonoBehaviour
     {
         public TuningAsset tuning;
@@ -38,79 +39,19 @@ namespace EchoLocation.Game
         // measurement build) without deleting BuildObjects()/ObjectPlacement.
         public bool spawnObjects = true;
 
-        // A polygon vertex, with the directions of its two adjacent edges -
-        // WallRuler's corner letters use these to bisect the outward angle.
-        // Circular objects (the pillar) have no real corners and contribute
-        // none of these.
-        public readonly struct Corner
-        {
-            public readonly Vector2 Position;
-            public readonly Vector2 IncomingEdgeDir;
-            public readonly Vector2 OutgoingEdgeDir;
-
-            public Corner(Vector2 position, Vector2 incomingEdgeDir, Vector2 outgoingEdgeDir)
-            {
-                Position = position;
-                IncomingEdgeDir = incomingEdgeDir;
-                OutgoingEdgeDir = outgoingEdgeDir;
-            }
-        }
-
-        // A spawned object's silhouette for the per-edge echo-audio pass
-        // (EchoScheduler.OnVoiceEmitted) - the same shape as its collider,
-        // kept as plain Core geometry rather than re-deriving it from the
-        // Collider2D at echo time. A box-type object exposes Polygon; the
-        // pillar (no straight edges) exposes Center/Radius instead.
-        public readonly struct EchoEdgeSource
-        {
-            public readonly bool IsCircle;
-            public readonly Polygon Polygon;
-            public readonly Vector2 Center;
-            public readonly float Radius;
-            public readonly int MaterialId;
-
-            private EchoEdgeSource(bool isCircle, Polygon polygon, Vector2 center, float radius, int materialId)
-            {
-                IsCircle = isCircle;
-                Polygon = polygon;
-                Center = center;
-                Radius = radius;
-                MaterialId = materialId;
-            }
-
-            public static EchoEdgeSource ForPolygon(Polygon polygon, int materialId) =>
-                new EchoEdgeSource(false, polygon, Vector2.zero, 0f, materialId);
-
-            public static EchoEdgeSource ForCircle(Vector2 center, float radius, int materialId) =>
-                new EchoEdgeSource(true, default, center, radius, materialId);
-        }
-
         public Polygon RoomPolygon { get; private set; }
         // One entry per room-polygon edge (edge i runs from point i to point
         // i+1) - all 1f for SingleRoom/customRoomPoints, HotelLayout.Default's
-        // real per-edge coefficients for HotelCorridor. WaveSystem and
-        // EchoScheduler both read this (or ReflectivityAt below) so they can
-        // never disagree about a given wall's reflectivity.
+        // real per-edge coefficients for HotelCorridor.
         public IReadOnlyList<float> WallEdgeReflectivity { get; private set; }
-        public SurfaceSampleSet Samples { get; private set; }
-        // Flat, engine-free occluder list for Visibility.Compute - filled at
-        // the end of Build(), once the room polygon and every object are in
-        // place (RoomSegmentsFactory.cs).
+        // Flat, engine-free occluder list for Visibility.Compute: the room
+        // polygon first (segment ids 0..n-1), then each object in spawn order.
         public RoomSegments Segments { get; private set; }
         public List<GameObject> SpawnedObjects { get; } = new List<GameObject>();
-        public List<EchoEdgeSource> ObjectEchoSources { get; } = new List<EchoEdgeSource>();
-        public float Width { get; private set; }
 
-        // Count of the room polygon's own corners (always 7, RoomPoints'
-        // length), captured right after BuildWalls() adds them - even if
-        // spawnObjects later appends more Corners entries for objects,
-        // callers that only want the room's own corners (e.g. WallRuler's
-        // corner letters) can slice Corners to this length.
-        public int RoomCornerCount { get; private set; }
-
-        private readonly List<Corner> _corners = new List<Corner>();
-        public IReadOnlyList<Corner> Corners => _corners;
-        private Collider2D _wallCollider;
+        // Sides of the regular polygon that stands in for the pillar's circle.
+        private const int PillarSides = 16;
+        private readonly List<SegmentSource> _segmentSources = new List<SegmentSource>();
 
         // Compact prototype room (approved 2026-12-13): same corner
         // structure as the previous 24x16 heptagon (one concave notch,
@@ -148,28 +89,18 @@ namespace EchoLocation.Game
 
             WallEdgeReflectivity = edgeReflectivity;
             RoomPolygon = new Polygon((Vec2[])roomPoints.Clone());
-            Samples = new SurfaceSampleSet();
-            _corners.Clear();
             SpawnedObjects.Clear();
-            ObjectEchoSources.Clear();
-
-            float minX = float.MaxValue, maxX = float.MinValue;
-            foreach (var p in roomPoints)
-            {
-                minX = Mathf.Min(minX, p.X);
-                maxX = Mathf.Max(maxX, p.X);
-            }
-            Width = maxX - minX;
+            _segmentSources.Clear();
 
             BuildWalls(roomPoints, edgeReflectivity);
             if (spawnObjects) BuildObjects();
-            Segments = RoomSegmentsFactory.From(this);
+            Segments = RoomSegments.From(_segmentSources);
         }
 
-        private static float[] UniformReflectivity(int count)
+        private static float[] UniformReflectivity(int count, float value = 1f)
         {
             var result = new float[count];
-            for (int i = 0; i < count; i++) result[i] = 1f;
+            for (int i = 0; i < count; i++) result[i] = value;
             return result;
         }
 
@@ -179,7 +110,6 @@ namespace EchoLocation.Game
             wallsGo.transform.SetParent(transform, false);
             var edge = wallsGo.AddComponent<EdgeCollider2D>();
             edge.edgeRadius = 0f;
-            _wallCollider = edge;
 
             var points = new List<Vector2>();
             for (int i = 0; i <= roomPoints.Length; i++)
@@ -188,60 +118,15 @@ namespace EchoLocation.Game
             }
             edge.SetPoints(points);
 
-            AddPolygonSamplesWithCorners(roomPoints, ccwInteriorIsLeft: true, owner: edge, materialId: 0, edgeReflectivity);
-            RoomCornerCount = _corners.Count;
+            _segmentSources.Add(new SegmentSource((Vec2[])roomPoints.Clone(), interiorIsLeft: true, edgeReflectivity, materialId: 0));
         }
 
-        // Resolves a raycast/occlusion hit back to the wall edge it landed
-        // on, for callers (WaveSystem, EchoScheduler) that only have a
-        // Collider2D + world point, not a sample or edge index. Anything
-        // that isn't the room's own wall collider (an object's collider, or
-        // null) always resolves to 1f - object reflectivity is handled
-        // separately via EchoAudio.ReflectivityOf's materialId table.
-        public float ReflectivityAt(Collider2D collider, Vector2 point)
+        // An object's outline, facing out of the object, with its material's
+        // reflectivity on every edge.
+        private void AddObjectSegments(Vec2[] worldPoints, int materialId)
         {
-            if (collider == null || collider != _wallCollider) return 1f;
-            var (edgeIndex, _, _) = RoomPolygon.ClosestEdge(point.ToCore());
-            return WallEdgeReflectivity[edgeIndex];
-        }
-
-        // Samples every edge of a closed polygon (world-space points) in
-        // order, recording each vertex's corner info (the edge directions
-        // WallRuler needs) along the way. The whole polygon is one closed
-        // SurfaceSampleSet loop (see SurfaceSampleSet.BeginLoop/EndLoop) -
-        // SurfaceMemory uses that to render it as one seamless ring instead
-        // of relying on array-order adjacency. Shared by the room's own
-        // walls and every box-shaped object's polygon.
-        private void AddPolygonSamplesWithCorners(Vec2[] worldPoints, bool ccwInteriorIsLeft, Collider2D owner, int materialId, float[] edgeReflectivity = null)
-        {
-            int n = worldPoints.Length;
-            var incomingDir = new Vector2[n];
-            var outgoingDir = new Vector2[n];
-
-            Samples.BeginLoop();
-            for (int i = 0; i < n; i++)
-            {
-                var a = worldPoints[i];
-                var b = worldPoints[(i + 1) % n];
-                var normal = SurfaceSampling.EdgeNormal(a, b, ccwInteriorIsLeft);
-                var dir = (b - a).Normalized().ToUnity();
-                int next = (i + 1) % n;
-                float reflectivity = edgeReflectivity != null ? edgeReflectivity[i] : 1f;
-
-                var pts = SurfaceSampling.Subdivide(a, b, tuning.sampleSpacing);
-                for (int k = 0; k < pts.Length; k++)
-                {
-                    Samples.Add(pts[k].ToUnity(), normal.ToUnity(), owner, materialId, reflectivity);
-                }
-                outgoingDir[i] = dir;
-                incomingDir[next] = dir;
-            }
-            Samples.EndLoop(closed: true);
-
-            for (int i = 0; i < n; i++)
-            {
-                _corners.Add(new Corner(worldPoints[i].ToUnity(), incomingDir[i], outgoingDir[i]));
-            }
+            _segmentSources.Add(new SegmentSource(worldPoints, interiorIsLeft: false,
+                UniformReflectivity(worldPoints.Length, EchoAudio.ReflectivityOf(materialId)), materialId));
         }
 
         private void BuildObjects()
@@ -258,9 +143,6 @@ namespace EchoLocation.Game
             }
 
             var kinds = new[] { ObjectKind.Box, ObjectKind.Table, ObjectKind.Pillar, ObjectKind.Chair, ObjectKind.Shelf };
-            int minCount = tuning.objectCountMin;
-            int n = Mathf.Max(minCount, placed.Length);
-            n = Mathf.Min(n, placed.Length);
 
             for (int i = 0; i < placed.Length; i++)
             {
@@ -282,8 +164,7 @@ namespace EchoLocation.Game
                 case ObjectKind.Pillar:
                     var circle = go.AddComponent<CircleCollider2D>();
                     circle.radius = 0.4f;
-                    AddPillarSamples(position, circle.radius, materialId, circle);
-                    ObjectEchoSources.Add(EchoEdgeSource.ForCircle(position, circle.radius, materialId));
+                    AddObjectSegments(RoomSegments.Ngon(position.ToCore(), circle.radius, PillarSides), materialId);
                     return go;
                 case ObjectKind.Table:
                     localPoly = BoxPoints(1.0f, 0.6f);
@@ -304,8 +185,9 @@ namespace EchoLocation.Game
             for (int i = 0; i < localPoly.Length; i++) pts[i] = localPoly[i].ToUnity();
             poly.SetPath(0, pts);
 
-            var worldPoly = AddBoxSamples(position, localPoly, materialId, poly);
-            ObjectEchoSources.Add(EchoEdgeSource.ForPolygon(new Polygon(worldPoly), materialId));
+            var worldPoly = new Vec2[localPoly.Length];
+            for (int i = 0; i < localPoly.Length; i++) worldPoly[i] = localPoly[i] + position.ToCore();
+            AddObjectSegments(worldPoly, materialId);
             return go;
         }
 
@@ -332,30 +214,5 @@ namespace EchoLocation.Game
             new Vec2(-w / 2, -h / 2), new Vec2(w / 2, -h / 2),
             new Vec2(w / 2, h / 2), new Vec2(-w / 2, h / 2),
         };
-
-        private Vec2[] AddBoxSamples(Vector2 center, Vec2[] localPoly, int materialId, Collider2D owner)
-        {
-            var worldPoly = new Vec2[localPoly.Length];
-            for (int i = 0; i < localPoly.Length; i++) worldPoly[i] = localPoly[i] + center.ToCore();
-            AddPolygonSamplesWithCorners(worldPoly, ccwInteriorIsLeft: false, owner, materialId); // outward from the object
-            return worldPoly;
-        }
-
-        // One closed SurfaceSampleSet loop around the circle - see
-        // AddPolygonSamplesWithCorners's comment on why SurfaceMemory needs
-        // this instead of inferring adjacency from array order.
-        private void AddPillarSamples(Vector2 center, float radius, int materialId, Collider2D owner)
-        {
-            int count = Mathf.Max(8, Mathf.CeilToInt(2f * Mathf.PI * radius / tuning.sampleSpacing));
-            Samples.BeginLoop();
-            for (int i = 0; i < count; i++)
-            {
-                float angle = 2f * Mathf.PI * i / count;
-                var normal = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                var pos = center + normal * radius;
-                Samples.Add(pos, normal, owner, materialId);
-            }
-            Samples.EndLoop(closed: true);
-        }
     }
 }

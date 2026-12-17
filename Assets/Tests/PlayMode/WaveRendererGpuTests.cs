@@ -8,13 +8,10 @@ using EchoLocation.Game;
 
 namespace EchoLocation.Tests
 {
-    // Stage 3 of the visibility-polygon refactor: WaveRendererGpu builds one
-    // triangle fan (direct + mirrors) per voice press straight from
-    // WaveSystem.ActiveVisibilityWaves, instead of the ray-fan WaveRenderer
-    // draws today. Flag-gated by TuningAsset.useGpuWaveRenderer - these
-    // tests build their own isolated room/wave/renderer trio, the same
-    // pattern WaveReflectivityTests and ReflectivityRevealTests already use,
-    // rather than loading a full scene.
+    // WaveRendererGpu builds one triangle fan (direct + mirrors) per voice
+    // press straight from WaveSystem.ActiveVisibilityWaves. These tests
+    // build their own isolated room/wave/renderer trio rather than loading
+    // a full scene.
     public class WaveRendererGpuTests
     {
         private GameObject _roomGo, _waveGo, _rendererGo;
@@ -42,11 +39,9 @@ namespace EchoLocation.Tests
         public IEnumerator SetUp()
         {
             _tuning = ScriptableObject.CreateInstance<TuningAsset>();
-            _tuning.sampleSpacing = 0.25f;
             _tuning.waveSpeed = WaveSpeed;
             _tuning.lifeSeconds = LifeSeconds;
             _tuning.bounceKeep = BounceKeep;
-            _tuning.useGpuWaveRenderer = true;
 
             _roomGo = new GameObject("TestRoom", typeof(RoomBuilder));
             _room = _roomGo.GetComponent<RoomBuilder>();

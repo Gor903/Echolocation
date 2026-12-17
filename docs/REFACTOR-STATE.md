@@ -14,9 +14,7 @@ Stages 1-4 are merged into `main` (PR #2, PR #3). Stage 6 is in progress on
 **Flags, as shipped:** since PR #3, `Assets/Settings/Tuning.asset` has all three flags
 **on**. Stage 6 deleted two of them outright (`useGpuSurfaceMemory`,
 `useVisibilityGating`): the GPU reveal and the visibility-gated scheduler are now the
-only code paths. `useGpuWaveRenderer` is still a flag (on in `Tuning.asset`, `false` as
-the C# default that hand-built test fixtures get) until `WaveRenderer` and the ray fan
-are deleted.
+only code paths. `useGpuWaveRenderer` went with `WaveRenderer` in stage 6 part 2.
 
 | Stage | State |
 |---|---|
@@ -26,7 +24,7 @@ are deleted.
 | 3 — GPU wave rings | **Green.** Shader + material + `WaveRendererGpu` + mirror fans. Visual approved. |
 | 4 — scheduler + audio | **Green.** Visibility-polygon gating, two light queues, 16-voice pool, baked click variants. |
 | 5 — levels as data | Not started. |
-| 6 — deletions + docs | **In progress.** Legacy scheduler path and two flags deleted, tests moved to `StateAt`. Ray fan, CPU `SurfaceMemory`, interference still to go. |
+| 6 — deletions + docs | **Done** (17 Dec). Every legacy path and flag is gone; see below. |
 
 Tree at the end of stage 4: **EditMode 216/216, PlayMode 76/76**, console clean, all GPU
 components wired into the regenerated scenes. Verified independently, not taken from an
@@ -83,19 +81,19 @@ change). **PlayMode has not been run.** Run both suites in the Editor before mer
 - One visible change to look for in screenshots: the faint trail no longer shows walls
   outside echo reach or walls whose echo was suppressed.
 
-### Stage 6 — still to do
-1. Run EditMode + PlayMode in the Editor and fix whatever this branch got wrong.
-2. Delete the CPU `SurfaceMemory`, `SurfaceSampleSet`, `MemoryTimer`, `SurfaceSampling.Subdivide`,
-   `RoomBuilder.Samples` (plan §8 step 3). Needs `SceneBuilder` edited and
-   `SceneBuilder.BuildScenes()` re-run, so the scenes lose the component;
-   `SurfaceMemoryLoopTests`/`SurfaceSampleSetTests` go with it.
-3. Delete the ray fan and `WaveRenderer` (plan §8 step 2) and the `useGpuWaveRenderer`
-   flag. Keep `WaveSystem.VoiceBlockedUntil`, rebased on `ActiveVisibilityWaves`.
-4. Delete interference (plan §8 step 1). It no longer affects anything the player sees
-   or hears, but `WaveSystem` still computes it.
-5. Dead code left by this step: `RevealGate.FacesPlayer`, `RevealGate.OcclusionProbeLength`,
-   `RevealGate.PassesInterference` and the `maxLineCastsPerFrame` /
-   `interferenceRevealFloor` tuning fields.
+### Stage 6 part 2 — landed 17 Dec 2026 (codebase audit thread)
+The ray fan, `WaveRenderer`, `WaveFront`/`FrontTopology`/`RayPath`, interference
+(`Interference.MirrorSource` moved to `MirrorFan`), the CPU `SurfaceMemory`,
+`SurfaceSampleSet`/`SurfaceSampling`, `MemoryTimer` (only `MemoryState` survives, in
+`MemoryCurve.cs`), `GradientFalloff`, `TuningData`, `RoomSegmentsFactory`, the
+`useGpuWaveRenderer` flag and ~25 dead tuning fields are deleted. `WaveSystem` now
+computes the press's visibility polygon once and passes the intervals to
+`EchoScheduler` -> `SurfaceMemoryGpu.Press` (it used to be computed three times).
+The two scenes lost their `WaveRenderer`/`SurfaceMemory` objects by YAML edit;
+`SceneBuilder` builds both game scenes from one `BuildGameScene`. The dev-only
+`EchoEquationTest` scene, its tuning asset and the wall ruler (`WallRuler`, `RulerMath`,
+`CornerLabelMath`) are deleted at Gor's request. Compiled and EditMode-run in the cloud;
+PlayMode not run there.
 
 ### Stage 4 — what landed
 `EchoScheduler` gains a gated path behind `useVisibilityGating`: reveal chunks and audio

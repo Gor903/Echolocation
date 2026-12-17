@@ -91,29 +91,34 @@ presentation code.
 ```
 Assets/
   Core/      (no UnityEngine reference)
-    WaveMath.cs          bounce attenuation, life-distance cutoff, ring brightness
-    EchoTiming.cs        return-time formula
-    MemoryTimer.cs        Hold/Fade/Forgotten state machine
-    VoiceCooldown.cs      cooldown gate
-    ObjectPlacement.cs    non-overlapping random placement given room polygon + footprints
+    Visibility.cs         exact visibility polygon / visible intervals from a point (the heart of the game)
+    RoomSegments.cs       the room + objects flattened into numbered segments with reflectivity
+    HotelLayout.cs        the shipped hotel-corridor room layout
+    MirrorFan.cs          reflection (echo) strips drawn off a reflective wall
+    EchoReach.cs, RevealGate.cs, SightCheck.cs   who hears which echo
+    RevealLedger.cs, MemoryCurve.cs              what has been revealed and how bright it is now
+    WaveMath.cs, EchoTiming.cs, EchoAudioMath.cs, EchoSounds.cs   numbers for wave, timing and audio
+    VoiceCooldown.cs, ObjectPlacement.cs, Polygon.cs, Vec2.cs, GameClock.cs, StarPulse.cs
   Game/
-    PlayerController.cs   move + voice via Input System, collision + bump sound
-    WaveSystem.cs          casts rays, bounces on Physics2D colliders, builds ring geometry per frame
-    WaveRenderer.cs        draws the 4 rings (LineRenderer/mesh), brightness per part
-    EchoScheduler.cs       per surface sample point: return time + line-of-sight -> fires reveal + audio
-    SurfaceMemory.cs        per-point grey/fade rendering driven by Core.MemoryTimer
-    EchoAudio.cs            spatial AudioSource per echo, distance/bounce -> volume + low-pass
-    RoomBuilder.cs          builds the room polygon, drops objects via Core.ObjectPlacement
-    CameraRig.cs            fixed top-down, orthographic, north-up
+    GameBootstrap.cs      wires the scene together at Start
+    RoomBuilder.cs        builds walls/objects (colliders) and RoomBuilder.Segments
+    WaveSystem.cs         one visibility polygon per voice press (+ mirror strips)
+    WaveRendererGpu.cs    draws the rings (WaveRing.shader)
+    EchoScheduler.cs      queues reveal chunks + echo sounds, gates them on the player's sight
+    SurfaceMemoryGpu.cs   draws revealed walls and their fading trail (SurfaceReveal.shader)
+    EchoAudio.cs          echo/voice sounds, 16-voice pool
+    PlayerController.cs, PlayerStar.cs, CameraRig.cs, TouchUiSource.cs, InputSystemSource.cs
+    StartScreen.cs, PauseOverlay.cs, SoundChoiceButton.cs, SafeAreaFitter.cs
   Editor/
-    ReleaseTool.cs          Apply/Verify/Build, menu + CLI entry points (phase 7, stubbed now)
+    SceneBuilder.cs       builds the scenes from code (scenes are now also hand-edited: diff first)
+    ReleaseTool.cs        Apply/Verify/Build, menu + CLI entry points
+    StoreArtTool.cs, CaptureTool.cs
   Tests/
-    EditMode/               Core unit tests
-    PlayMode/               scene boots, move+voice+reveal+forget observed over time
 ```
 
 `Core` has zero `UnityEngine` references and compiles standalone — this is
-the phase-2 gate. `WaveSystem`/`EchoScheduler` own the physics queries and
+the phase-2 gate. No game system raycasts any more (Physics2D is only the
+player colliding with walls); `WaveSystem`/`EchoScheduler`
 are tested in play mode per phase 5.
 
 ## 7. Non-goals for v1 (stage 1)

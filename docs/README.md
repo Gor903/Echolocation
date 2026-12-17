@@ -12,15 +12,17 @@ documentary sits at the game root.
 | `CONTRACT.md` | what those documents actually say, made buildable |
 | `DECISIONS.md` | the five irreversible choices, and the research behind them |
 | `ECHO-AUDIO.md` | how echo audio is triggered, mixed, and spatialized |
+| `ECHO-WAVE-LIFECYCLE.md` | the wave/echo rules (partly describes the old ray fan, see REFACTOR-STATE) |
+| `REFACTOR-STATE.md` | **start here for the code**: the visibility-polygon refactor and what changed |
+| `refactor-plan-detailed.md`, `refactor-compare/` | history: the refactor plan and its before/after frames |
 | `publishing/` | the submission pack: store text, art, privacy site, build notes |
 | `publishing/README.md` | **start here for "can we ship yet"** |
 
 ## Where the project stands
 
-The stage-1 MVP (one room, 5–8 random objects, move/voice, the 4-ring
-wave, echo reveal/memory, simplified spatial audio) is built and
-verified: 69 edit-mode and 12 play-mode tests green, throwaway APK
-played-by-the-human step still pending. The human then approved all
+The game plays in a hotel-corridor layout (6 rooms, per-wall echo decay)
+with a visibility-polygon wave and GPU-drawn reveal; see
+`REFACTOR-STATE.md` for the code and its test counts. The human then approved all
 five irreversible decisions (`DECISIONS.md`) without changing the design
 based on MVP feedback yet, and release work proceeded directly: a real
 signed AAB exists (`com.gor903.echolocation`, version 1.0/1), verified

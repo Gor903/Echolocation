@@ -11,14 +11,12 @@ using EchoLocation.Game;
 
 namespace EchoLocation.EditorTools
 {
-    // Both shipping scenes, built entirely from code (tooling.md: "scenes and
-    // prefabs come from code"). Re-running this is how the scenes are
-    // regenerated, not hand-editing them in an editor that must stay closed.
+    // Builds Start, Gameplay and RevealGatingTest from code. The committed
+    // scenes have since been edited by hand (YAML), so re-running this
+    // overwrites those edits: diff the scenes before committing a rebuild.
     public static class SceneBuilder
     {
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
-        private const string EchoEquationTestTuningAssetPath = "Assets/Settings/TuningEchoEquationTest.asset";
-        private const string VertexColorMaterialPath = "Assets/Materials/VertexColorUnlit.mat";
         private const string SurfaceRevealMaterialPath = "Assets/Materials/SurfaceReveal.mat";
         private const string SurfaceTrailMaterialPath = "Assets/Materials/SurfaceTrail.mat";
         private const string WaveRingMaterialPath = "Assets/Materials/WaveRing.mat";
@@ -36,12 +34,21 @@ namespace EchoLocation.EditorTools
         public static void BuildScenes()
         {
             var tuning = LoadOrCreateTuning();
-            LoadOrCreateVertexColorMaterial();
             LoadOrCreateWaveRingMaterial();
 
             BuildStartScene();
-            BuildGameplayScene(tuning);
-            BuildRevealGatingTestScene(tuning);
+            BuildGameScene(tuning, "Assets/Scenes/Gameplay.unity", room =>
+            {
+                // The hotel-corridor layout; playerSpawn must match
+                // HotelLayout.Default.PlayerSpawn, where GameBootstrap drops
+                // the player.
+                room.layout = LayoutKind.HotelCorridor;
+                room.playerSpawn = HotelLayout.Default.PlayerSpawn.ToUnity();
+            });
+            // Walls-only heptagon (findings.txt's room) that RevealGatingTests
+            // and PlaytestFindingsPlayTests load by name: their hand-checked
+            // numbers need a known, object-free room.
+            BuildGameScene(tuning, "Assets/Scenes/RevealGatingTest.unity", room => room.spawnObjects = false);
 
             EditorBuildSettings.scenes = new[]
             {
@@ -73,30 +80,7 @@ namespace EchoLocation.EditorTools
             return asset;
         }
 
-        // Exact numbers from the user's hand-specified verification scenario:
-        // waveSpeed 5, lifeSeconds 1 (-> 5m physical reach), bounceKeep 0.6
-        // (the existing default - "loses 40%"). A dedicated asset so this
-        // never drifts out of sync with whatever Tuning.asset is set to for
-        // the shipping Gameplay scene.
-        private static TuningAsset LoadOrCreateEchoEquationTestTuning()
-        {
-            Directory.CreateDirectory("Assets/Settings");
-            var existing = AssetDatabase.LoadAssetAtPath<TuningAsset>(EchoEquationTestTuningAssetPath);
-            if (existing != null) return existing;
-
-            var asset = ScriptableObject.CreateInstance<TuningAsset>();
-            asset.waveSpeed = 5f;
-            asset.lifeSeconds = 1f;
-            AssetDatabase.CreateAsset(asset, EchoEquationTestTuningAssetPath);
-            return asset;
-        }
-
-        // A real asset, not a runtime Shader.Find: a shader unreferenced by
-        // any serialized asset is stripped from a release build, and
-        // Shader.Find then returns null on device even though it works in
-        // the Editor. WaveRenderer and SurfaceMemory both take this material
-        // instead of constructing their own at Awake().
-        // WaveRenderer/SurfaceMemory build their Mesh procedurally at runtime,
+        // The wave and reveal renderers build their Mesh procedurally at runtime,
         // so MeshFilter.mesh is null at edit time. Unity's default renderer
         // probe settings (BlendProbes) make the build pipeline compute a
         // probe-anchor bounding volume from the mesh - with none to measure,
@@ -108,23 +92,10 @@ namespace EchoLocation.EditorTools
             renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
         }
 
-        private static Material LoadOrCreateVertexColorMaterial()
-        {
-            Directory.CreateDirectory("Assets/Materials");
-            var existing = AssetDatabase.LoadAssetAtPath<Material>(VertexColorMaterialPath);
-            if (existing != null) return existing;
-
-            var mat = new Material(Shader.Find("Sprites/Default"));
-            AssetDatabase.CreateAsset(mat, VertexColorMaterialPath);
-            return mat;
-        }
-
-        // Stage 2 (SurfaceMemoryGpu, D1/D8): same reasoning as
-        // LoadOrCreateVertexColorMaterial above - a shader unreferenced by
-        // any committed asset is stripped from a release build, so both the
-        // live-ring and trail materials are created (and kept) here, at
-        // editor time, never via Shader.Find at runtime. Same shader, two
-        // materials, distinguished only by _TrailMode.
+        // Materials are committed assets, never Shader.Find at runtime: a
+        // shader unreferenced by any committed asset is stripped from a
+        // release build. SurfaceReveal: same shader, two materials (live
+        // ring and trail), distinguished only by _TrailMode.
         private static (Material reveal, Material trail) LoadOrCreateSurfaceRevealMaterials()
         {
             Directory.CreateDirectory("Assets/Materials");
@@ -149,10 +120,6 @@ namespace EchoLocation.EditorTools
             return (reveal, trail);
         }
 
-        // Stage 3 of the visibility-polygon refactor (D8): WaveRendererGpu's
-        // ring shader, behind a committed .mat exactly like
-        // LoadOrCreateVertexColorMaterial above - never Shader.Find at
-        // runtime, or a release build's shader stripping returns null.
         private static Material LoadOrCreateWaveRingMaterial()
         {
             Directory.CreateDirectory("Assets/Materials");
@@ -210,9 +177,10 @@ namespace EchoLocation.EditorTools
             EditorSceneManager.SaveScene(scene, "Assets/Scenes/Start.unity");
         }
 
-        private static void BuildGameplayScene(TuningAsset tuning)
+        // The game scene (room, player, wave, reveal, audio, HUD); configureRoom
+        // picks the room it plays in.
+        private static void BuildGameScene(TuningAsset tuning, string path, System.Action<RoomBuilder> configureRoom)
         {
-            var vertexColorMat = LoadOrCreateVertexColorMaterial();
             var waveRingMat = LoadOrCreateWaveRingMaterial();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -220,12 +188,7 @@ namespace EchoLocation.EditorTools
             var room = roomGo.GetComponent<RoomBuilder>();
             room.tuning = tuning;
             room.seed = 1;
-            // Switches the shipping scene from the prototype heptagon to the
-            // hotel-corridor demo layout (6 rooms, per-edge echo decay) -
-            // playerSpawn must match HotelLayout.Default.PlayerSpawn, the
-            // same point GameBootstrap.Start() drops the player at.
-            room.layout = LayoutKind.HotelCorridor;
-            room.playerSpawn = HotelLayout.Default.PlayerSpawn.ToUnity();
+            configureRoom(room);
 
             var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
             var player = playerGo.GetComponent<PlayerController>();
@@ -246,27 +209,12 @@ namespace EchoLocation.EditorTools
             waveSystem.tuning = tuning;
             waveSystem.room = room;
 
-            var waveRendererGo = new GameObject("WaveRenderer", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRenderer));
-            var waveRenderer = waveRendererGo.GetComponent<WaveRenderer>();
-            waveRenderer.tuning = tuning;
-            waveRenderer.waveSystem = waveSystem;
-            waveRenderer.room = room;
-            waveRenderer.material = vertexColorMat;
-            DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
-
             var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
             var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
             waveRendererGpu.tuning = tuning;
             waveRendererGpu.waveSystem = waveSystem;
             waveRendererGpu.material = waveRingMat;
             DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
-
-            var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
-            var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
-            surfaceMemory.tuning = tuning;
-            surfaceMemory.room = room;
-            surfaceMemory.material = vertexColorMat;
-            DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
 
             var (surfaceRevealMat, surfaceTrailMat) = LoadOrCreateSurfaceRevealMaterials();
             var surfaceMemoryGpuGo = new GameObject("SurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
@@ -279,7 +227,6 @@ namespace EchoLocation.EditorTools
             var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
             var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
             echoAudio.tuning = tuning;
-            echoAudio.room = room;
 
             var schedulerGo = new GameObject("EchoScheduler", typeof(EchoScheduler));
             var scheduler = schedulerGo.GetComponent<EchoScheduler>();
@@ -320,13 +267,9 @@ namespace EchoLocation.EditorTools
 
             var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
             var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
-            bootstrap.tuning = tuning;
             bootstrap.room = room;
             bootstrap.waveSystem = waveSystem;
-            bootstrap.waveRenderer = waveRenderer;
             bootstrap.waveRendererGpu = waveRendererGpu;
-            bootstrap.scheduler = scheduler;
-            bootstrap.surfaceMemory = surfaceMemory;
             bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;
             bootstrap.echoAudio = echoAudio;
             bootstrap.player = player;
@@ -335,283 +278,9 @@ namespace EchoLocation.EditorTools
             bootstrap.touchUi = touchUi; // see GameBootstrap.Start() - InputSource can't be wired at edit time
 
             Directory.CreateDirectory("Assets/Scenes");
-            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Gameplay.unity");
+            EditorSceneManager.SaveScene(scene, path);
         }
 
-        // Walls-only twin of Gameplay.unity (same tuning asset, same room
-        // polygon, spawnObjects = false) that RevealGatingTests.cs loads
-        // instead - that suite's expected RevealedCount numbers and
-        // occluded/clear sample splits were hand-verified live against a
-        // walls-only room, and adding objects to the shipping Gameplay scene
-        // (contract §2) would otherwise shift them out from under it.
-        // Listed in EditorBuildSettings.scenes (see BuildScenes) so
-        // SceneManager.LoadScene can resolve it by name for the automated
-        // test - unlike BuildEchoEquationTestScene, which is only ever
-        // opened and played by hand, never loaded by test code.
-        private static void BuildRevealGatingTestScene(TuningAsset tuning)
-        {
-            var vertexColorMat = LoadOrCreateVertexColorMaterial();
-            var waveRingMat = LoadOrCreateWaveRingMaterial();
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            var roomGo = new GameObject("Room", typeof(RoomBuilder));
-            var room = roomGo.GetComponent<RoomBuilder>();
-            room.tuning = tuning;
-            room.seed = 1;
-            room.spawnObjects = false;
-
-            var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
-            var player = playerGo.GetComponent<PlayerController>();
-            player.tuning = tuning;
-            var bumpSrc = playerGo.AddComponent<AudioSource>();
-            bumpSrc.playOnAwake = false;
-            bumpSrc.spatialBlend = 0f;
-            player.bumpAudio = bumpSrc;
-
-            var cameraGo = new GameObject("CameraRig", typeof(Camera), typeof(CameraRig));
-            cameraGo.tag = "MainCamera";
-            var cameraRig = cameraGo.GetComponent<CameraRig>();
-            cameraRig.target = player.transform;
-            cameraGo.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
-
-            var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
-            var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
-            waveSystem.tuning = tuning;
-            waveSystem.room = room;
-
-            var waveRendererGo = new GameObject("WaveRenderer", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRenderer));
-            var waveRenderer = waveRendererGo.GetComponent<WaveRenderer>();
-            waveRenderer.tuning = tuning;
-            waveRenderer.waveSystem = waveSystem;
-            waveRenderer.room = room;
-            waveRenderer.material = vertexColorMat;
-            DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
-
-            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
-            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
-            waveRendererGpu.tuning = tuning;
-            waveRendererGpu.waveSystem = waveSystem;
-            waveRendererGpu.material = waveRingMat;
-            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
-
-            var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
-            var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
-            surfaceMemory.tuning = tuning;
-            surfaceMemory.room = room;
-            surfaceMemory.material = vertexColorMat;
-            DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
-
-            var (surfaceRevealMat, surfaceTrailMat) = LoadOrCreateSurfaceRevealMaterials();
-            var surfaceMemoryGpuGo = new GameObject("SurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
-            var surfaceMemoryGpu = surfaceMemoryGpuGo.GetComponent<SurfaceMemoryGpu>();
-            surfaceMemoryGpu.tuning = tuning;
-            surfaceMemoryGpu.room = room;
-            surfaceMemoryGpu.revealMaterial = surfaceRevealMat;
-            surfaceMemoryGpu.trailMaterial = surfaceTrailMat;
-
-            var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
-            var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
-            echoAudio.tuning = tuning;
-            echoAudio.room = room;
-
-            var schedulerGo = new GameObject("EchoScheduler", typeof(EchoScheduler));
-            var scheduler = schedulerGo.GetComponent<EchoScheduler>();
-            scheduler.tuning = tuning;
-            scheduler.room = room;
-            scheduler.waveSystem = waveSystem;
-            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
-            scheduler.echoAudio = echoAudio;
-            scheduler.player = player.transform;
-
-            var clockGo = new GameObject("ClockDriver", typeof(ClockDriver));
-
-            var eventSystemGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-
-            var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = cameraGo.GetComponent<Camera>();
-            canvas.planeDistance = 1f;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-
-            var safeArea = CreateSafeArea(canvasGo.transform);
-
-            var touchUiGo = new GameObject("TouchUi", typeof(TouchUiSource));
-            touchUiGo.transform.SetParent(safeArea, false);
-            var touchUi = touchUiGo.GetComponent<TouchUiSource>();
-
-            BuildJoystick(safeArea, touchUi);
-            BuildVoiceButton(safeArea, touchUi);
-            BuildPauseButton(safeArea, touchUi);
-            var pauseOverlay = BuildPauseOverlay(safeArea);
-
-            var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
-            var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
-            bootstrap.tuning = tuning;
-            bootstrap.room = room;
-            bootstrap.waveSystem = waveSystem;
-            bootstrap.waveRenderer = waveRenderer;
-            bootstrap.waveRendererGpu = waveRendererGpu;
-            bootstrap.scheduler = scheduler;
-            bootstrap.surfaceMemory = surfaceMemory;
-            bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;
-            bootstrap.echoAudio = echoAudio;
-            bootstrap.player = player;
-            bootstrap.cameraRig = cameraRig;
-            bootstrap.pauseOverlay = pauseOverlay;
-            bootstrap.touchUi = touchUi;
-
-            Directory.CreateDirectory("Assets/Scenes");
-            EditorSceneManager.SaveScene(scene, "Assets/Scenes/RevealGatingTest.unity");
-        }
-
-        // Isolated verification scene for the "does the echo actually make
-        // it back to the player" question: a single relevant wall, nothing
-        // else in range. A square room 20 units across with the player
-        // 2.5m from the top wall and 10+m from every other wall - well past
-        // the 5m physical reach at this scene's tuning (waveSpeed 5,
-        // lifeSeconds 1), so only that one wall can ever be touched at all.
-        // Not part of the shipping build list (EditorBuildSettings.scenes) -
-        // open and press Play on it directly to test.
-        public static void BuildEchoEquationTestScene()
-        {
-            var tuning = LoadOrCreateEchoEquationTestTuning();
-            var vertexColorMat = LoadOrCreateVertexColorMaterial();
-            var waveRingMat = LoadOrCreateWaveRingMaterial();
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            var roomGo = new GameObject("Room", typeof(RoomBuilder));
-            var room = roomGo.GetComponent<RoomBuilder>();
-            room.tuning = tuning;
-            room.seed = 1;
-            room.spawnObjects = false;
-            room.customRoomPoints = new[]
-            {
-                new Vector2(-10, -10), new Vector2(10, -10), new Vector2(10, 10), new Vector2(-10, 10),
-            };
-            room.playerSpawn = new Vector2(0f, 7.5f); // 2.5m from the top wall (y=10)
-
-            var playerGo = new GameObject("Player", typeof(Rigidbody2D), typeof(PlayerController));
-            var player = playerGo.GetComponent<PlayerController>();
-            player.tuning = tuning;
-            var bumpSrc = playerGo.AddComponent<AudioSource>();
-            bumpSrc.playOnAwake = false;
-            bumpSrc.spatialBlend = 0f;
-            player.bumpAudio = bumpSrc;
-
-            var cameraGo = new GameObject("CameraRig", typeof(Camera), typeof(CameraRig));
-            cameraGo.tag = "MainCamera";
-            var cameraRig = cameraGo.GetComponent<CameraRig>();
-            cameraRig.target = player.transform;
-            cameraGo.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
-
-            var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
-            var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
-            waveSystem.tuning = tuning;
-            waveSystem.room = room;
-
-            var waveRendererGo = new GameObject("WaveRenderer", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRenderer));
-            var waveRenderer = waveRendererGo.GetComponent<WaveRenderer>();
-            waveRenderer.tuning = tuning;
-            waveRenderer.waveSystem = waveSystem;
-            waveRenderer.room = room;
-            waveRenderer.material = vertexColorMat;
-            DisableProbes(waveRendererGo.GetComponent<MeshRenderer>());
-
-            var waveRendererGpuGo = new GameObject("WaveRendererGpu", typeof(MeshFilter), typeof(MeshRenderer), typeof(WaveRendererGpu));
-            var waveRendererGpu = waveRendererGpuGo.GetComponent<WaveRendererGpu>();
-            waveRendererGpu.tuning = tuning;
-            waveRendererGpu.waveSystem = waveSystem;
-            waveRendererGpu.material = waveRingMat;
-            DisableProbes(waveRendererGpuGo.GetComponent<MeshRenderer>());
-
-            var surfaceMemoryGo = new GameObject("SurfaceMemory", typeof(MeshFilter), typeof(MeshRenderer), typeof(SurfaceMemory));
-            var surfaceMemory = surfaceMemoryGo.GetComponent<SurfaceMemory>();
-            surfaceMemory.tuning = tuning;
-            surfaceMemory.room = room;
-            surfaceMemory.material = vertexColorMat;
-            DisableProbes(surfaceMemoryGo.GetComponent<MeshRenderer>());
-
-            var (surfaceRevealMat, surfaceTrailMat) = LoadOrCreateSurfaceRevealMaterials();
-            var surfaceMemoryGpuGo = new GameObject("SurfaceMemoryGpu", typeof(SurfaceMemoryGpu));
-            var surfaceMemoryGpu = surfaceMemoryGpuGo.GetComponent<SurfaceMemoryGpu>();
-            surfaceMemoryGpu.tuning = tuning;
-            surfaceMemoryGpu.room = room;
-            surfaceMemoryGpu.revealMaterial = surfaceRevealMat;
-            surfaceMemoryGpu.trailMaterial = surfaceTrailMat;
-
-            var wallRulerGo = new GameObject("WallRuler", typeof(MeshFilter), typeof(MeshRenderer), typeof(WallRuler));
-            var wallRuler = wallRulerGo.GetComponent<WallRuler>();
-            wallRuler.tuning = tuning;
-            wallRuler.room = room;
-            wallRuler.material = vertexColorMat;
-            DisableProbes(wallRulerGo.GetComponent<MeshRenderer>());
-
-            var echoAudioGo = new GameObject("EchoAudio", typeof(EchoAudio));
-            var echoAudio = echoAudioGo.GetComponent<EchoAudio>();
-            echoAudio.tuning = tuning;
-            echoAudio.room = room;
-
-            var schedulerGo = new GameObject("EchoScheduler", typeof(EchoScheduler));
-            var scheduler = schedulerGo.GetComponent<EchoScheduler>();
-            scheduler.tuning = tuning;
-            scheduler.room = room;
-            scheduler.waveSystem = waveSystem;
-            scheduler.surfaceMemoryGpu = surfaceMemoryGpu;
-            scheduler.echoAudio = echoAudio;
-            scheduler.player = player.transform;
-
-            var clockGo = new GameObject("ClockDriver", typeof(ClockDriver));
-
-            var eventSystemGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-
-            var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            var canvas = canvasGo.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = cameraGo.GetComponent<Camera>();
-            canvas.planeDistance = 1f;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-
-            var safeArea = CreateSafeArea(canvasGo.transform);
-
-            var touchUiGo = new GameObject("TouchUi", typeof(TouchUiSource));
-            touchUiGo.transform.SetParent(safeArea, false);
-            var touchUi = touchUiGo.GetComponent<TouchUiSource>();
-
-            BuildJoystick(safeArea, touchUi);
-            BuildVoiceButton(safeArea, touchUi);
-            BuildPauseButton(safeArea, touchUi);
-            var pauseOverlay = BuildPauseOverlay(safeArea);
-
-            var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
-            var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
-            bootstrap.tuning = tuning;
-            bootstrap.room = room;
-            bootstrap.waveSystem = waveSystem;
-            bootstrap.waveRenderer = waveRenderer;
-            bootstrap.waveRendererGpu = waveRendererGpu;
-            bootstrap.scheduler = scheduler;
-            bootstrap.surfaceMemory = surfaceMemory;
-            bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;
-            bootstrap.echoAudio = echoAudio;
-            bootstrap.player = player;
-            bootstrap.cameraRig = cameraRig;
-            bootstrap.pauseOverlay = pauseOverlay;
-            bootstrap.touchUi = touchUi;
-
-            Directory.CreateDirectory("Assets/Scenes");
-            EditorSceneManager.SaveScene(scene, "Assets/Scenes/EchoEquationTest.unity");
-            Debug.Log("BuildEchoEquationTestScene complete: Assets/Scenes/EchoEquationTest.unity");
-        }
-
-        // Full-stretch child of the canvas; SafeAreaFitter pulls its anchors
-        // in to Screen.safeArea every frame it changes, so every interactive
-        // element parented under it stays clear of cutouts/gesture bars
-        // without any of them needing their own safe-area logic.
         private static Transform CreateSafeArea(Transform canvas)
         {
             var go = new GameObject("SafeArea", typeof(SafeAreaFitter));
