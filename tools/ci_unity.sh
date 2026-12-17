@@ -91,6 +91,8 @@ tests() {
     rm -f "$RESULTS_DIR/$lower.xml"
     unity "tests-$lower" -runTests -testPlatform "$platform" "${filter[@]}" -testResults "$RESULTS_DIR/$lower.xml"
     summarise "$platform" "$RESULTS_DIR/$lower.xml" || status=1
+    # Per-scene numbers the leak/perf tests log (LevelChangeLeakTests).
+    grep -h "^\[perf\]" "$LOG_DIR/tests-$lower.log" 2>/dev/null | head -100 || true
   done
   return "$status"
 }

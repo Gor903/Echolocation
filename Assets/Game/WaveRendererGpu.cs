@@ -31,6 +31,7 @@ namespace EchoLocation.Game
         private static readonly int RingColorId = Shader.PropertyToID("_RingColor");
 
         private Mesh _mesh;
+        private MeshRenderer _renderer;
         private readonly List<Vector3> _verts = new List<Vector3>();
         private readonly List<Vector4> _uv0 = new List<Vector4>();
         private readonly List<int> _tris = new List<int>();
@@ -45,7 +46,8 @@ namespace EchoLocation.Game
         {
             _mesh = new Mesh { name = "WaveRingMesh" };
             GetComponent<MeshFilter>().mesh = _mesh;
-            GetComponent<MeshRenderer>().sharedMaterial = material;
+            _renderer = GetComponent<MeshRenderer>();
+            _renderer.sharedMaterial = material;
             _lastVersion = waveSystem != null ? waveSystem.VisibilityWaveVersion : 0;
         }
 
@@ -56,6 +58,12 @@ namespace EchoLocation.Game
                 Rebuild();
                 _lastVersion = waveSystem.VisibilityWaveVersion;
             }
+
+            // A finished wave's mesh stays put until the next press; don't
+            // keep drawing it. It covers most of the screen (the whole
+            // visibility fan plus up to 8 echo strips, all blended), so
+            // drawing it every frame kept the phone's GPU busy for nothing.
+            _renderer.enabled = waveSystem.ActiveVisibilityWaves.Count > 0;
 
             UpdateShaderGlobals();
         }
