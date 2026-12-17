@@ -53,6 +53,8 @@ namespace EchoLocation.Game
             public float Distance;
             public int MaterialId;
             public float Reflectivity;
+            public int SegmentId;
+            public float T; // Point's own parameter along that segment
         }
 
         private readonly List<RevealChunk> _revealChunks = new List<RevealChunk>();
@@ -65,7 +67,6 @@ namespace EchoLocation.Game
         // computation - this is the RevealAt-time gate (no Physics2D.Raycast,
         // no RevealGate.FacesPlayer), independent of the press-time origin a
         // reveal/audio candidate was scheduled from.
-        private VisibilityPolygon _playerPoly;
         private Vector2 _playerPolyOrigin;
         private bool _playerPolyValid;
 
@@ -128,8 +129,18 @@ namespace EchoLocation.Game
                     Distance = distance,
                     MaterialId = segment.MaterialId,
                     Reflectivity = segment.Reflectivity,
+                    SegmentId = interval.SegmentId,
+                    T = ParamOn(segment, point),
                 });
             }
+        }
+
+        private static float ParamOn(Segment segment, Vector2 point)
+        {
+            var a = segment.A.ToUnity();
+            var ab = segment.B.ToUnity() - a;
+            float len2 = ab.sqrMagnitude;
+            return len2 < 1e-9f ? 0f : Mathf.Clamp01(Vector2.Dot(point - a, ab) / len2);
         }
 
         private static Vector2 ClosestPointOnInterval(Segment segment, float t0, float t1, Vector2 origin)
@@ -156,9 +167,7 @@ namespace EchoLocation.Game
                 var entry = _revealChunks[i];
                 _revealChunks.RemoveAt(i);
 
-                var segment = room.Segments.All[entry.SegmentId];
-                var midpoint = segment.PointAt((entry.T0 + entry.T1) * 0.5f).ToUnity();
-                if (surfaceMemoryGpu != null && !Visibility.IsVisible(_playerPoly, midpoint.ToCore()))
+                if (surfaceMemoryGpu != null && !SightCheck.Sees(_scratchPlayerIntervals, entry.SegmentId, (entry.T0 + entry.T1) * 0.5f))
                 {
                     surfaceMemoryGpu.SuppressChunk(entry.Address);
                 }
@@ -170,7 +179,7 @@ namespace EchoLocation.Game
                 var entry = _audioEvents[i];
                 _audioEvents.RemoveAt(i);
 
-                if (!Visibility.IsVisible(_playerPoly, entry.Point.ToCore())) continue;
+                if (!SightCheck.Sees(_scratchPlayerIntervals, entry.SegmentId, entry.T)) continue;
                 if (!RevealGate.PassesReflectivity(entry.Reflectivity)) continue;
                 echoAudio.TriggerEcho(entry.Point, bounces: 0, entry.Distance, entry.MaterialId, entry.Reflectivity);
             }
@@ -182,7 +191,7 @@ namespace EchoLocation.Game
             if (_playerPolyValid && Vector2.Distance(playerPos, _playerPolyOrigin) <= tuning.playerMoveEpsilon) return;
 
             float lifeDistance = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
-            _playerPoly = Visibility.Compute(playerPos.ToCore(), room.Segments, lifeDistance, _scratchPlayerIntervals);
+            Visibility.Compute(playerPos.ToCore(), room.Segments, SightCheck.PlayerRadius(lifeDistance), _scratchPlayerIntervals);
             _playerPolyOrigin = playerPos;
             _playerPolyValid = true;
         }
