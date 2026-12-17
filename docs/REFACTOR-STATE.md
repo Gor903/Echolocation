@@ -145,11 +145,15 @@ sweep against a brute-force line-of-sight reference over 102 legal player positi
 HotelCorridor + 4 pillars. At `bcb5b08`: **10 of 11832 pairs disagree by >0.15 m**, worst
 missing 4.95 m, worst false-positive 1.70 m.
 
-A fix exists as `scratchpad/stage1-fix3-WIP.patch` (198 lines). It improves correctness
-a lot — 10 disagreements down to 4, and the harmful false-positive case from 1.70 m to
-0.078 m — but it **regresses performance** (769 -> 1269 us at 180 segments) and so fails
-`VisibilityPerfTests`. It was deliberately NOT committed. Reconcile the two before
-applying it; the perf test is doing its job.
+Fixed (17 Dec 2026) by a reworked version of the old `stage1-fix3-WIP.patch`: **4 of
+11832 pairs disagree**, worst false-positive 0.078 m (was 1.70 m), with the same accuracy
+as the WIP patch. Instead of scanning the whole active set at every event (which tripled the
+segment-test count and failed `VisibilityPerfTests`), `ActiveSetComparer` now compares two
+segments in the middle of their shared angular span when the probe ray misses one of them,
+and the nearest-hit query checks only 2 more segments after the first hit. Measured under
+.NET 8 at 180 segments: ~1.35x main's time (the WIP patch was ~1.8x); the perf test ratio
+is 2.9x (limit 5). Still open: 2.20 m of segment 26 missing from (2.9,1.2) and 0.50 m of
+segment 9 missing near (4.7,-3).
 
 `AgentScripts/TimeVisibility.cs` (entry `TimeVisibility.Run`) is the timing harness.
 
@@ -229,5 +233,5 @@ regenerate the same code-built `.unity` scenes is meaningless textually — rege
 
 ## What to do next
 
-See "Stage 6 — still to do" near the top. Also open: `docs/stage1-fix3-WIP.patch`
-(visibility accuracy up, speed down, see "Known gap" above), and stage 5 (levels as data).
+See "Stage 6 — still to do" near the top. The visibility accuracy patch has landed
+(see "Known gap" above). Stage 5 (levels as data) is still open.
