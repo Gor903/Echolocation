@@ -2,8 +2,6 @@ name: android release bundle
 
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-t8bz5j]
 
 concurrency:
   group: android-release
