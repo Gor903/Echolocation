@@ -73,6 +73,30 @@ namespace EchoLocation.Core
             return 1f - (t - fadeStart) / (1f - fadeStart);
         }
 
+        // findings.txt: "wave should be visible while his whole life, it is
+        // getting weaker and tinier and dimmer, but will be visible for whole
+        // life". DistanceFalloff ramps to exactly 0 at the life distance, so
+        // with distanceFadeStart = 0 the last stretch of the ring drew at a
+        // few percent alpha and read as already gone. RingLifeAlpha keeps
+        // the same monotonic fade but lands on minAlpha (never 0) at the
+        // last moment of life, then cuts to 0 once life is over.
+        public static float RingLifeAlpha(float travelled, float life, float fadeStart, float minAlpha)
+        {
+            if (travelled < 0f || travelled > life) return 0f;
+            float m = Math.Clamp(minAlpha, 0f, 1f);
+            return m + (1f - m) * DistanceFalloff(travelled, life, fadeStart);
+        }
+
+        // "tinier": the ring line thins linearly from full width at the
+        // voice press to endWidthScale of it at the end of life.
+        public static float RingWidthScale(float travelled, float life, float endWidthScale)
+        {
+            if (life <= 0f) return 1f;
+            float t = Math.Clamp(travelled / life, 0f, 1f);
+            float e = Math.Clamp(endWidthScale, 0f, 1f);
+            return 1f + (e - 1f) * t;
+        }
+
         public static float CombinedAlpha(int ring, int bounces, float travelled, float life, float fadeStart = 0.6f)
             => RingStrength(ring) * BounceAttenuation(bounces) * DistanceFalloff(travelled, life, fadeStart);
     }

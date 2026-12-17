@@ -138,6 +138,8 @@ namespace EchoLocation.Game
             Shader.SetGlobalFloat("_HalfWidthWorld", halfWidthWorld);
             Shader.SetGlobalFloat("_LifeDistance", lifeDistance);
             Shader.SetGlobalFloat("_FadeStart", tuning.distanceFadeStart);
+            Shader.SetGlobalFloat("_RingMinAlpha", tuning.ringMinAlpha);
+            Shader.SetGlobalFloat("_RingEndWidthScale", tuning.ringEndWidthScale);
             Shader.SetGlobalVector("_RingStrengths", new Vector4(
                 rs.Length > 0 ? rs[0] : 0f,
                 rs.Length > 1 ? rs[1] : 0f,
