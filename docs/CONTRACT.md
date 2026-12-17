@@ -20,7 +20,7 @@ revealed surfaces hold, then fade, then forget -> voice again.
 - **Room** — one non-square polygon, 6–8 edges, at least one reflex
   (inward) corner.
 - **Objects** — 5–8 per run, dropped at random non-overlapping positions
-  inside the room: box, table, round pillar, chair, shelf. Re-randomised
+  inside the room: box, table, square pillar, chair, shelf. Re-randomised
   every run (no persistence).
 - **Player** — position, facing, walk speed, collision radius.
 - **Wave** — one per voice press: ~1500 rays, 4 connected ring strengths

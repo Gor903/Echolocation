@@ -49,8 +49,6 @@ namespace EchoLocation.Game
         public RoomSegments Segments { get; private set; }
         public List<GameObject> SpawnedObjects { get; } = new List<GameObject>();
 
-        // Sides of the regular polygon that stands in for the pillar's circle.
-        private const int PillarSides = 16;
         private readonly List<SegmentSource> _segmentSources = new List<SegmentSource>();
 
         // Compact prototype room (approved 2026-12-13): same corner
@@ -162,10 +160,11 @@ namespace EchoLocation.Game
             switch (kind)
             {
                 case ObjectKind.Pillar:
-                    var circle = go.AddComponent<CircleCollider2D>();
-                    circle.radius = 0.4f;
-                    AddObjectSegments(RoomSegments.Ngon(position.ToCore(), circle.radius, PillarSides), materialId);
-                    return go;
+                    // Square column. A round pillar was a 16-sided polygon,
+                    // and its reveal showed every facet and corner glow, so
+                    // it never read as a clean circle (Gor, 17 Dec).
+                    localPoly = BoxPoints(0.7f, 0.7f);
+                    break;
                 case ObjectKind.Table:
                     localPoly = BoxPoints(1.0f, 0.6f);
                     break;
