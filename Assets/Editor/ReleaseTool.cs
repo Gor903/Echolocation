@@ -18,6 +18,8 @@ namespace EchoLocation.EditorTools
         private const string MvpApplicationId = "com.example.echolocation.mvp";
         private const string ReleaseApplicationId = "com.gor903.echolocation"; // docs/DECISIONS.md #2 - fixed forever by the first upload
         private static string OutputDir => ArtifactPaths.Dir("Build");
+        // LevelSession and SonarStyle load these via Resources.Load; anything else under Resources is dead weight.
+        private static readonly string[] AllowedResourceEntries = { "Levels", "Levels.meta", "Fonts", "Fonts.meta" };
 
         private const string EnvKeystore = "ECHO_MVP_KEYSTORE";
         private const string EnvKeystorePass = "ECHO_MVP_KEYSTORE_PASS";
@@ -355,7 +357,14 @@ namespace EchoLocation.EditorTools
 
             if (Directory.Exists("Assets/Resources"))
             {
-                problems.Add("Assets/Resources exists - everything under it is forced into the build regardless of use");
+                foreach (var entry in Directory.GetFileSystemEntries("Assets/Resources"))
+                {
+                    string name = Path.GetFileName(entry);
+                    if (Array.IndexOf(AllowedResourceEntries, name) < 0)
+                    {
+                        problems.Add($"Assets/Resources/{name} is not a folder the game loads by name - everything under Resources is forced into the build regardless of use");
+                    }
+                }
             }
 
             var scenes = EditorBuildSettings.scenes;

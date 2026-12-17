@@ -27,3 +27,7 @@ __pycache__/
 
 # ad-hoc captures from unity-pipeline's capture command, not project content
 /Screenshots/
+
+# CI writes builds and test results here inside the container
+/.artifacts/
+/.logs/
