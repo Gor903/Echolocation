@@ -167,6 +167,8 @@ namespace EchoLocation.Game
         {
             float maxRadius = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
             Visibility.Compute(origin.ToCore(), room.Segments, maxRadius, _scratchIntervals);
+            // Same cutoff SurfaceReveal.shader uses for "far" fragments.
+            float reachRadius = EchoReach.Radius(maxRadius, tuning.bounceKeep);
 
             int slot = (LastPressSlot + 1) % RingSlotCount;
             LastPressSlot = slot;
@@ -181,7 +183,7 @@ namespace EchoLocation.Game
             foreach (var interval in _scratchIntervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
-                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot);
+                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot, reachRadius);
             }
 
             WriteMesh(_slots[slot].Mesh);
@@ -247,7 +249,8 @@ namespace EchoLocation.Game
         // ledger to the reach disc and the walls stopped showing. A chunk the
         // player has lost sight of by the time its echo is due is still taken
         // back out (SuppressChunk).
-        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot)
+        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot,
+            float reachRadius)
         {
             bool reflects = RevealGate.PassesReflectivity(segment.Reflectivity);
             int chunks = ChunkCount(segment, t0, t1);
@@ -266,7 +269,16 @@ namespace EchoLocation.Game
 
                 var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
                 float dist = Vector2.Distance(source, mid);
-                float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
+                float speed = Mathf.Max(0.001f, tuning.waveSpeed);
+                // In echo reach: lit when the echo from the chunk's middle
+                // is back. Beyond it no echo returns; the shader lights each
+                // point at trail level as the outgoing wave touches it, so
+                // the ledger (and the trail quad drawn from it) waits until
+                // the wave has touched the whole chunk - the trail then takes
+                // over at the same brightness instead of popping in early.
+                float revealTime = dist > reachRadius
+                    ? pressTime + Mathf.Max(Vector2.Distance(source, startPos), Vector2.Distance(source, endPos)) / speed
+                    : pressTime + 2f * dist / speed;
 
                 bool recorded = reflects;
                 if (recorded) _ledger.Record(segment.Id, cs, ce, revealTime, pressTime);

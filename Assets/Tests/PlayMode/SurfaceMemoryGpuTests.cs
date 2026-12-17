@@ -240,6 +240,46 @@ namespace EchoLocation.Tests
             Assert.IsTrue(trailReachesFar, "the trail must draw walls beyond echo reach");
         }
 
+        // Gor, 17 Dec: walls beyond echo reach must show "as the wave touches
+        // them" - on the outgoing wave's one-way time, not popping in at the
+        // round-trip echo time.
+        [UnityTest]
+        public IEnumerator Press_OutOfReachWall_LightsWhenTheWaveTouchesIt_NotAtEchoTime()
+        {
+            var origin = FullReflectivityRoomCentre;
+            float life = WaveMath.LifeDistance(_tuning.waveSpeed, _tuning.lifeSeconds);
+            float reach = EchoReach.Radius(life, _tuning.bounceKeep);
+
+            var intervals = new List<VisibleInterval>();
+            Visibility.Compute(origin.ToCore(), _room.Segments, life, intervals);
+            Vector2 target = default;
+            float targetDist = float.MaxValue;
+            foreach (var iv in intervals)
+            {
+                var seg = _room.Segments.All[iv.SegmentId];
+                if (!RevealGate.PassesReflectivity(seg.Reflectivity)) continue;
+                for (float t = iv.T0 + 0.05f; t <= iv.T1 - 0.05f; t += 0.02f)
+                {
+                    var p = seg.PointAt(t).ToUnity();
+                    float d = Vector2.Distance(origin, p);
+                    if (d > reach + 0.8f && d < targetDist) { target = p; targetDist = d; }
+                }
+            }
+            Assume.That(targetDist, Is.LessThan(life), "vacuity guard: a visible wall point beyond echo reach");
+
+            float speed = _tuning.waveSpeed;
+            _gpu.Press(origin, ClockDriver.EchoClock.Now);
+            DebugSeams.AdvanceClock(targetDist / speed - 0.1f);
+            yield return null;
+            Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(target), "not lit before the wave gets there");
+
+            DebugSeams.AdvanceClock(0.1f + 0.6f / speed); // the wave has now swept past the whole 0.5 m chunk
+            yield return null;
+            Assert.Less(targetDist / speed + 0.6f / speed, 2f * targetDist / speed, "test geometry: touch time must be well before echo time");
+            Assert.AreNotEqual(MemoryState.Forgotten, _gpu.StateAt(target),
+                "a far wall must light as the wave touches it, not wait for an echo that never comes");
+        }
+
         [UnityTest]
         public IEnumerator Press_ZeroReflectivityWall_NeverEntersTheLedger()
         {
