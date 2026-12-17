@@ -69,10 +69,6 @@ namespace EchoLocation.Game
         public int revealGradientSteps = 8;
         public float revealGradientDecay = 4.5f;
 
-        // Stage 2 (SurfaceMemoryGpu, side-by-side with SurfaceMemory - D1):
-        // default false keeps the game byte-for-byte identical until a
-        // human confirms the two renderers' screenshots match.
-        public bool useGpuSurfaceMemory = false;
         // Longest a single reveal-strip chunk may be, in world metres - the
         // mesh is rebuilt once per press, never per frame, so this only
         // bounds how curved a long wall's lit stretch can look.
@@ -103,14 +99,8 @@ namespace EchoLocation.Game
         // reflectivity already implies.
         public float mirrorStrengthScale = 0.5f;
 
-        // Stage 4 (visibility-polygon refactor, D1): side-by-side with the
-        // raycast/FacesPlayer gating EchoScheduler still carries - default
-        // false, the game is byte-for-byte unchanged until this flips. Not
-        // mirrored into Core.TuningData: only Game-layer code (EchoScheduler)
-        // reads it.
-        public bool useVisibilityGating = false;
         // How far the player must move before EchoScheduler recomputes its
-        // own visibility polygon for the gated RevealAt check - recomputing
+        // own visibility polygon for the RevealAt check - recomputing
         // every frame regardless of movement would repeat Visibility.Compute's
         // own cost for nothing.
         public float playerMoveEpsilon = 0.1f;

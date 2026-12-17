@@ -24,21 +24,15 @@ namespace EchoLocation.Game
         {
             room.Build();
 
-            // D1: side-by-side, picked by one bool. EchoScheduler still
-            // unconditionally drives surfaceMemory.Reveal() directly (its
-            // own gating rewrite is Stage 4, not this stage), so surfaceMemory
-            // is always initialized - disabling it here only stops its own
-            // LateUpdate from ever rebuilding (so nothing it holds is ever
-            // drawn) while useGpu's visible result is SurfaceMemoryGpu alone.
-            bool useGpu = tuning.useGpuSurfaceMemory;
-            surfaceMemory.enabled = !useGpu;
-            surfaceMemoryGpu.enabled = useGpu;
-            // Initialize surfaceMemory either way: `enabled = false` stops its
-            // own LateUpdate, but EchoScheduler calls Reveal() directly and a
-            // direct call does not care that the component is disabled - an
-            // uninitialized one throws on every echo.
-            surfaceMemory.Initialize();
-            if (useGpu) surfaceMemoryGpu.Initialize();
+            // SurfaceMemoryGpu is the only wall/object renderer since stage 6:
+            // EchoScheduler drives its Press()/SuppressChunk() itself. The
+            // CPU SurfaceMemory component is still in the code-built scenes
+            // until SurfaceMemory.cs itself is deleted (the next stage 6
+            // step, which needs SceneBuilder.BuildScenes() re-run) - keep it
+            // switched off so its LateUpdate never runs uninitialized.
+            if (surfaceMemory != null) surfaceMemory.enabled = false;
+            surfaceMemoryGpu.enabled = true;
+            surfaceMemoryGpu.Initialize();
 
             // Stage 3 (D1): WaveRendererGpu and the existing ray-fan
             // WaveRenderer are mutually exclusive, picked by one bool -
@@ -57,22 +51,6 @@ namespace EchoLocation.Game
 
             player.transform.position = room.playerSpawn;
             cameraRig.target = player.transform;
-
-            // Hang the GPU reveal off the wave's own event, not off this input
-            // callback: tests and the screenshot capture emit a voice straight
-            // through DebugSeams.ForceVoice -> WaveSystem.EmitVoice, so a press
-            // wired here alone would never reach it and the wall would stay
-            // dark everywhere except under a real finger. EchoScheduler
-            // subscribes to the same event for the same reason.
-            // Stage 4 (useVisibilityGating): EchoScheduler's own gated path
-            // drives surfaceMemoryGpu.Press() itself, so it can read back
-            // exactly which mesh vertices each reveal chunk owns - wiring it
-            // here too would press twice per voice.
-            if (useGpu && !tuning.useVisibilityGating)
-            {
-                waveSystem.OnVoiceEmitted += (origin, _) =>
-                    surfaceMemoryGpu.Press(origin, ClockDriver.EchoClock.Now);
-            }
 
             player.OnVoice += () =>
             {

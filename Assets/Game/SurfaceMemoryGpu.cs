@@ -4,8 +4,9 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // Stage 2's GPU-driven twin of SurfaceMemory (D1: side-by-side, picked
-    // between via tuning.useGpuSurfaceMemory). Where SurfaceMemory holds one
+    // The wall/object reveal renderer. It replaced the CPU SurfaceMemory
+    // (Stage 2); the useGpuSurfaceMemory flag that picked between the two
+    // is gone since stage 6. Where SurfaceMemory held one
     // MemoryTimer per sample point and rebuilds its whole strip every
     // LateUpdate, this component holds no per-point state at all: each
     // voice press computes the visibility polygon directly (Core.Visibility,
@@ -48,10 +49,16 @@ namespace EchoLocation.Game
             public readonly int Slot;
             public readonly int VertexStart;
             public readonly int VertexCount;
+            // Whether any part of this chunk went into the ledger (it is
+            // within echo reach and its surface reflects at all) - a chunk
+            // that recorded nothing draws nothing either, so there is
+            // nothing for EchoScheduler to suppress later.
+            public readonly bool Recorded;
 
             public ChunkAddress(int segmentId, float t0, float t1, float revealTime, float distance,
-                int slot, int vertexStart, int vertexCount)
+                int slot, int vertexStart, int vertexCount, bool recorded)
             {
+                Recorded = recorded;
                 SegmentId = segmentId;
                 T0 = t0;
                 T1 = t1;
@@ -160,6 +167,7 @@ namespace EchoLocation.Game
         {
             float maxRadius = WaveMath.LifeDistance(tuning.waveSpeed, tuning.lifeSeconds);
             Visibility.Compute(origin.ToCore(), room.Segments, maxRadius, _scratchIntervals);
+            float reachRadius = EchoReach.Radius(maxRadius, tuning.bounceKeep);
 
             int slot = (LastPressSlot + 1) % RingSlotCount;
             LastPressSlot = slot;
@@ -174,7 +182,7 @@ namespace EchoLocation.Game
             foreach (var interval in _scratchIntervals)
             {
                 var segment = room.Segments.All[interval.SegmentId];
-                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot);
+                EmitAndRecordChunks(segment, interval.T0, interval.T1, origin, pressTime, slot, reachRadius);
             }
 
             WriteMesh(_slots[slot].Mesh);
@@ -187,6 +195,9 @@ namespace EchoLocation.Game
         // arrived, PrevRevealTime for as long as it hasn't - so take
         // whichever currently reads brighter, exactly as BlendOp Max does
         // for the two matching trail quads (EmitChunkedStripTrail).
+        // The ledger only ever holds what the shader actually lights
+        // (in reach, reflectivity above RevealGate's floor, not suppressed),
+        // so this is a faithful test surface for "is this point drawn".
         public MemoryState StateAt(Vector2 world)
         {
             var (segId, t) = NearestSegmentPoint(world);
@@ -205,7 +216,8 @@ namespace EchoLocation.Game
             float now = ClockDriver.EchoClock.Now;
             float brightness = MemoryCurve.Brightness(now - revealTime, tuning.holdSeconds, tuning.fadeSeconds);
             float prevBrightness = MemoryCurve.Brightness(now - prevRevealTime, tuning.holdSeconds, tuning.fadeSeconds);
-            return Mathf.Max(brightness, prevBrightness);
+            // Same product the shader draws: a = reflectivity * curve.
+            return room.Segments.All[segId].Reflectivity * Mathf.Max(brightness, prevBrightness);
         }
 
         private int ChunkCount(Segment segment, float t0, float t1)
@@ -227,8 +239,19 @@ namespace EchoLocation.Game
         // the width is enough to bridge the actual notch.
         private const float CornerGlowRadiusScale = 0.35f;
 
-        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot)
+        // The ledger records only the part of each chunk the shader will
+        // actually light: inside the echo-reach disc (EchoReach, the same
+        // cutoff the shader clips with) and on a surface that reflects at
+        // all (RevealGate.PassesReflectivity). Everything visible still goes
+        // into the live mesh - the shader clips it per fragment - but the
+        // trail is rebuilt from the ledger with a zero source distance, so
+        // the shader's reach clip never applies there; recording an
+        // out-of-reach or zero-reflectivity stretch here used to make it
+        // show up in the trail.
+        private void EmitAndRecordChunks(Segment segment, float t0, float t1, Vector2 source, float pressTime, int slot,
+            float reachRadius)
         {
+            bool reflects = RevealGate.PassesReflectivity(segment.Reflectivity);
             int chunks = ChunkCount(segment, t0, t1);
             var color = ColorFor(segment.MaterialId);
             var outward = (-segment.Normal).ToUnity();
@@ -246,8 +269,16 @@ namespace EchoLocation.Game
                 var mid = segment.PointAt((cs + ce) * 0.5f).ToUnity();
                 float dist = Vector2.Distance(source, mid);
                 float revealTime = pressTime + 2f * dist / Mathf.Max(0.001f, tuning.waveSpeed);
-                _ledger.Record(segment.Id, cs, ce, revealTime, pressTime);
-                _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, dist, slot, vertexStart, 4));
+
+                float rs = cs, re = ce;
+                bool recorded = reflects && EchoReach.ClipToDisc(segment.A, segment.B, source.ToCore(), reachRadius, ref rs, ref re);
+                if (recorded)
+                {
+                    float recordedDist = Vector2.Distance(source, segment.PointAt((rs + re) * 0.5f).ToUnity());
+                    float recordedRevealTime = pressTime + 2f * recordedDist / Mathf.Max(0.001f, tuning.waveSpeed);
+                    _ledger.Record(segment.Id, rs, re, recordedRevealTime, pressTime);
+                }
+                _lastPressChunks.Add(new ChunkAddress(segment.Id, cs, ce, revealTime, dist, slot, vertexStart, 4, recorded));
 
                 // Bridge the line-join gap, but only at a convex wall corner
                 // (interior angle < 180 deg, the ordinary "two walls meet"
@@ -289,14 +320,26 @@ namespace EchoLocation.Game
             return segment.InteriorIsLeft ? cross > 0f : cross < 0f;
         }
 
-        // Stage 4: writes COLOR.a = 0 across one chunk's own vertex range -
-        // EchoScheduler's gated path calls this when the player can no
-        // longer see a reveal by the time its echo would have returned.
-        // Only the live ring slot's mesh is touched; the ledger (and so the
-        // persistent trail) is untouched by design - SuppressChunk is purely
-        // a "this specific press's glow never actually fires" undo, not a
-        // retroactive edit of what the room remembers.
-        public void SuppressChunk(int slot, int vertexStart, int vertexCount)
+        // Writes COLOR.a = 0 across one chunk's own vertex range, and takes
+        // the same stretch back out of the ledger - EchoScheduler calls this
+        // when the player can no longer see a reveal by the time its echo
+        // would have returned. The echo never came back, so the surface must
+        // not show at all (findings.txt rule 1): not in the live ring, and
+        // not later in the trail either, which is rebuilt from the ledger.
+        // The retraction falls back to whatever earlier press had already
+        // lit that stretch (RevealLedger.Retract), so an older, genuine
+        // reveal keeps fading on its own schedule.
+        public void SuppressChunk(ChunkAddress chunk)
+        {
+            SuppressLiveVertices(chunk.Slot, chunk.VertexStart, chunk.VertexCount);
+            if (chunk.Recorded && _ledger.Retract(chunk.SegmentId, chunk.T0, chunk.T1))
+            {
+                RevealedSegmentCount = CountRevealedSegments();
+                RebuildTrailMesh();
+            }
+        }
+
+        private void SuppressLiveVertices(int slot, int vertexStart, int vertexCount)
         {
             var mesh = _slots[slot].Mesh;
             var colors = new List<Color>();

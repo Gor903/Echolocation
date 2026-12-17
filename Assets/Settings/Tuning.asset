@@ -56,13 +56,11 @@ MonoBehaviour:
   revealColor: {r: 0.25, g: 0.85, b: 0.95, a: 1}
   revealGradientSteps: 8
   revealGradientDecay: 4.5
-  useGpuSurfaceMemory: 1
   revealChunkMeters: 0.5
   trailFloor: 0.12
   trailFadeSeconds: 15
   pillarSegmentCount: 16
   useGpuWaveRenderer: 1
   mirrorStrengthScale: 0.5
-  useVisibilityGating: 1
   playerMoveEpsilon: 0.1
   clipVariantCount: 4

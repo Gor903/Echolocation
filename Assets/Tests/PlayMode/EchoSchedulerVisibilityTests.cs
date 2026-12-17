@@ -8,8 +8,8 @@ using EchoLocation.Game;
 
 namespace EchoLocation.Tests
 {
-    // Stage 4 (visibility-polygon refactor): EchoScheduler's gated path,
-    // behind tuning.useVisibilityGating. Own hand-built room/wave/scheduler
+    // Stage 4 (visibility-polygon refactor): EchoScheduler's visibility-
+    // gated path, the only path since stage 6. Own hand-built room/wave/scheduler
     // trio (same pattern as WaveRendererGpuTests/ReflectivityRevealTests),
     // on RoomBuilder's default SingleRoom heptagon - the same room and the
     // same two reference positions RevealGatingTests already trusts
@@ -45,7 +45,6 @@ namespace EchoLocation.Tests
             _tuning.bounceKeep = BounceKeep;
             _tuning.holdSeconds = 4f;
             _tuning.fadeSeconds = 3f;
-            _tuning.useVisibilityGating = true;
 
             _roomGo = new GameObject("TestRoom", typeof(RoomBuilder));
             _room = _roomGo.GetComponent<RoomBuilder>();
@@ -205,24 +204,37 @@ namespace EchoLocation.Tests
             }
             Assert.AreEqual(eventsBefore, _audio.EventsPlayed,
                 "no audio click may play for a reveal the player walked out of view of before it arrived");
+            // Stage 6: the suppressed stretch is also taken back out of the
+            // ledger, so it can't resurface later in the trail.
+            Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(efMidpoint),
+                "a suppressed chunk must not stay in the reveal ledger (the trail is rebuilt from it)");
         }
 
+        // "No physics in Update", made checkable without a raycast counter:
+        // with every collider in the room switched off, Physics2D sees
+        // nothing at all, yet a full voice cycle must still reveal walls and
+        // queue echo audio - because the scheduler never asks Physics2D
+        // anything. (The legacy path's per-reveal raycasts, and the
+        // LineCastsIssuedThisFrame counter that watched them, were deleted
+        // in stage 6.)
         [UnityTest]
-        public IEnumerator Scheduler_IssuesNoPhysics2DRaycast_DuringAFullVoiceCycle()
+        public IEnumerator Scheduler_RevealsAndPlaysEchoes_WithEveryColliderDisabled()
         {
+            var colliders = _roomGo.GetComponentsInChildren<Collider2D>(true);
+            Assert.Greater(colliders.Length, 0, "test setup: the room must have colliders to switch off");
+            foreach (var collider in colliders) collider.enabled = false;
+
             _playerGo.transform.position = Vector2.zero;
             yield return null;
             _wave.EmitVoice(Vector2.zero);
             yield return null;
-            Assert.AreEqual(0, _sched.LineCastsIssuedThisFrame);
+            Assert.Greater(AudioEvents().Count, 0, "the press must queue echo audio without any physics");
 
-            DebugSeams.AdvanceClock(6f);
-            for (int i = 0; i < 40; i++)
-            {
-                yield return null;
-                Assert.AreEqual(0, _sched.LineCastsIssuedThisFrame,
-                    "the gated path must never issue a Physics2D.Raycast");
-            }
+            DebugSeams.AdvanceClock(2f);
+            for (int i = 0; i < 20; i++) yield return null;
+
+            Assert.Greater(RevealProbe.CountLit(_gpu, _room), 0,
+                "walls must still reveal with every collider off - the scheduler and SurfaceMemoryGpu use geometry, not Physics2D");
         }
     }
 }

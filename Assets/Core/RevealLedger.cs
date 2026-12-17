@@ -130,6 +130,38 @@ namespace EchoLocation.Core
             return false;
         }
 
+        // Undo the latest reveal over [t0,t1] only: every entry overlapping
+        // that range is split at t0/t1, the parts outside it keep their
+        // values, and the part inside falls back to PrevRevealTime (the
+        // reveal that had already arrived before the latest Record), or is
+        // dropped when there was none. EchoScheduler calls this (through
+        // SurfaceMemoryGpu.SuppressChunk) when a press's echo turns out not
+        // to reach the player after all - findings.txt rule 1: a surface
+        // the echo never came back from must not show, not even in the
+        // trail. Safe to treat "latest" as "this press": a suppression
+        // fires at the chunk's own RevealAt, before its wave has ended, and
+        // no second wave can start while one is running (VoiceBlockedUntil).
+        // Returns whether anything changed.
+        public bool Retract(int segmentId, float t0, float t1)
+        {
+            var list = _bySegment[segmentId];
+            bool changed = false;
+            int count = list.Count;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                var e = list[i];
+                if (e.T1 <= t0 || e.T0 >= t1) continue;
+                list.RemoveAt(i);
+                changed = true;
+                if (e.T0 < t0) list.Add(new Entry(e.T0, t0, e.RevealTime, e.PrevRevealTime));
+                if (e.T1 > t1) list.Add(new Entry(t1, e.T1, e.RevealTime, e.PrevRevealTime));
+                if (e.PrevRevealTime > float.NegativeInfinity)
+                    list.Add(new Entry(System.MathF.Max(e.T0, t0), System.MathF.Min(e.T1, t1),
+                        e.PrevRevealTime, float.NegativeInfinity));
+            }
+            return changed;
+        }
+
         public void Clear()
         {
             foreach (var list in _bySegment) list.Clear();

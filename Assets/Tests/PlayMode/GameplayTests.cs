@@ -12,7 +12,10 @@ namespace EchoLocation.Tests
     {
         private PlayerController _player;
         private WaveSystem _waveSystem;
+        // The CPU renderer is still in the code-built scene, switched off,
+        // until SurfaceMemory.cs is deleted - only the material test reads it.
         private SurfaceMemory _surfaceMemory;
+        private SurfaceMemoryGpu _gpu;
         private RoomBuilder _room;
         private EchoScheduler _scheduler;
         private FakeInputSource _fakeInput;
@@ -27,6 +30,7 @@ namespace EchoLocation.Tests
             _player = Object.FindFirstObjectByType<PlayerController>();
             _waveSystem = Object.FindFirstObjectByType<WaveSystem>();
             _surfaceMemory = Object.FindFirstObjectByType<SurfaceMemory>();
+            _gpu = Object.FindFirstObjectByType<SurfaceMemoryGpu>();
             _room = Object.FindFirstObjectByType<RoomBuilder>();
             _scheduler = Object.FindFirstObjectByType<EchoScheduler>();
 
@@ -175,15 +179,8 @@ namespace EchoLocation.Tests
             DebugSeams.AdvanceClock(3f);
             for (int i = 0; i < 5; i++) yield return null;
 
-            bool anyObjectRevealed = false;
-            for (int i = 0; i < _room.Samples.Count; i++)
-            {
-                var owner = _room.Samples.Owner[i];
-                if (owner == null || owner.gameObject.layer != Layers.Objects) continue;
-                if (_surfaceMemory.StateOf(i) != MemoryState.Forgotten) { anyObjectRevealed = true; break; }
-            }
-            Assert.IsTrue(anyObjectRevealed,
-                "expected at least one object sample revealed after a voice press from the room centre - objects must reveal through the same SurfaceMemory pipeline as walls");
+            Assert.IsTrue(RevealProbe.AnyObjectLit(_gpu, _room),
+                "expected at least one object point revealed after a voice press from the room centre - objects must reveal through the same SurfaceMemoryGpu pipeline as walls");
         }
 
         [UnityTest]
@@ -270,8 +267,8 @@ namespace EchoLocation.Tests
             DebugSeams.AdvanceClock(3f);
             for (int i = 0; i < 5; i++) yield return null; // let EchoScheduler.Update drain due reveals
 
-            Assert.Greater(_surfaceMemory.RevealedCount, 0,
-                "expected at least one sample point revealed after a voice press and enough time for its echo to return");
+            Assert.Greater(RevealProbe.CountLit(_gpu, _room), 0,
+                "expected at least one point revealed after a voice press and enough time for its echo to return");
         }
 
         [UnityTest]
@@ -319,14 +316,19 @@ namespace EchoLocation.Tests
         {
             // Objects must produce echo audio too, not just walls
             // (EchoScheduler used to only walk room.RoomPolygon) - reflect
-            // into the private pending queue, same technique as
+            // into the private audio queue, same technique as
             // Wave_VisualLifeDistance_CoversTheSlowestPendingReveal, since
             // asserting on actual audio playback is unreliable without a
             // device (see VoicePress_ProducesAtLeastOneAudioEvent above).
+            // Pressed from room 0's centre, where the nearest object sits
+            // ~0.8 m away (see VoicePress_FromRoomCentre_RevealsAtLeastOneObjectSample):
+            // only visible intervals within echo reach get an audio candidate.
+            DebugSeams.ForcePlayerAt(_player, new Vector2(0f, -3.25f));
+            yield return null;
             DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
             yield return null;
 
-            var pendingField = typeof(EchoScheduler).GetField("_pendingWallEcho",
+            var pendingField = typeof(EchoScheduler).GetField("_audioEvents",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             var pending = (System.Collections.IList)pendingField.GetValue(_scheduler);
             Assert.Greater(pending.Count, 0, "vacuity guard: a voice press from the room centre must schedule some wall/object echo");
@@ -351,13 +353,13 @@ namespace EchoLocation.Tests
             DebugSeams.AdvanceClock(3f);
             for (int i = 0; i < 5; i++) yield return null;
 
-            int revealedBefore = _surfaceMemory.RevealedCount;
+            int revealedBefore = RevealProbe.CountLit(_gpu, _room);
             Assume.That(revealedBefore, Is.GreaterThan(0));
 
             DebugSeams.AdvanceClock(_room.tuning.holdSeconds + _room.tuning.fadeSeconds + 0.5f);
             yield return null;
 
-            Assert.AreEqual(0, _surfaceMemory.RevealedCount,
+            Assert.AreEqual(0, RevealProbe.CountLit(_gpu, _room),
                 "every revealed point should have faded to Forgotten by hold+fade seconds later");
         }
 
@@ -530,32 +532,26 @@ namespace EchoLocation.Tests
             Assert.GreaterOrEqual(wave.VisualLifeDistance, lifeDistance - 1e-3f,
                 "visual life distance must never be shorter than the physical one-way life distance");
 
-            // Reflect into EchoScheduler's private pending list (same
-            // technique as the live diagnostic) to find the real worst-case
-            // round-trip distance this press actually scheduled, and confirm
-            // VisualLifeDistance covers it.
-            var pendingField = typeof(EchoScheduler).GetField("_pending",
+            // Reflect into EchoScheduler's private reveal queue to find the
+            // real worst-case round trip this press actually scheduled
+            // (RevealAt = press + 2 * distance / waveSpeed per chunk), and
+            // confirm VisualLifeDistance covers it.
+            float pressTime = ClockDriver.EchoClock.Now;
+            var chunksField = typeof(EchoScheduler).GetField("_revealChunks",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var pending = (System.Collections.IList)pendingField.GetValue(_scheduler);
-            Assert.Greater(pending.Count, 0, "expected at least one pending reveal after a voice press");
-
-            var pendingType = pendingField.FieldType.GetGenericArguments()[0];
-            var sampleIndexField = pendingType.GetField("SampleIndex", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-            var outboundField = pendingType.GetField("Outbound", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            var chunks = (System.Collections.IList)chunksField.GetValue(_scheduler);
+            Assert.Greater(chunks.Count, 0, "expected at least one pending reveal after a voice press");
 
             float maxRoundTrip = 0f;
-            var playerPos = (Vector2)_player.transform.position;
-            foreach (var item in pending)
+            foreach (var item in chunks)
             {
-                int sampleIndex = (int)sampleIndexField.GetValue(item);
-                float outbound = (float)outboundField.GetValue(item);
-                var samplePos = _room.Samples.Positions[sampleIndex];
-                float roundTrip = outbound + Vector2.Distance(samplePos, playerPos);
+                float revealAt = (float)item.GetType().GetField("RevealAt").GetValue(item);
+                float roundTrip = (revealAt - pressTime) * _room.tuning.waveSpeed;
                 if (roundTrip > maxRoundTrip) maxRoundTrip = roundTrip;
             }
 
             Assert.GreaterOrEqual(wave.VisualLifeDistance, maxRoundTrip - 1e-2f,
-                "VisualLifeDistance must cover the worst-case round trip (outbound + straight return) among this wave's reduced sample hits");
+                "VisualLifeDistance must cover the worst-case round trip among this press's scheduled reveals");
         }
 
         [UnityTest]
@@ -684,42 +680,6 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator VoicePress_WallEchoAudio_CarriesNonTrivialInterferenceGain()
-        {
-            // Audio must stay coupled to interference the same way the
-            // visual reveal is (SurfaceMemory.cs's own comment: interference
-            // strength is "what makes the constructive/destructive fringes
-            // visible, not just audible") - the per-edge wall/object
-            // echo-audio candidate derives its gain from the nearest actual
-            // sample this wave touched (same scenario/position as
-            // ConcaveCorner_ProducesBothConstructiveAndDestructiveSamples,
-            // which already proves this position produces samples with
-            // gain far from 1.0 on both sides), not a hardcoded 1f.
-            DebugSeams.ForcePlayerAt(_player, new Vector2(-1.5f, -3.25f));
-            yield return null;
-            DebugSeams.ForceVoice(_waveSystem, _player.transform.position);
-            yield return null;
-
-            var pendingField = typeof(EchoScheduler).GetField("_pendingWallEcho",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var pending = (System.Collections.IList)pendingField.GetValue(_scheduler);
-            Assert.Greater(pending.Count, 0, "vacuity guard: expected some wall/object echo-audio candidates near the concave corner");
-
-            var pendingType = pendingField.FieldType.GetGenericArguments()[0];
-            var gainField = pendingType.GetField("InterferenceGain", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-            Assert.IsNotNull(gainField, "PendingWallEcho must carry an InterferenceGain field");
-
-            bool anyNonTrivialGain = false;
-            foreach (var item in pending)
-            {
-                float gain = (float)gainField.GetValue(item);
-                if (gain < 0.99f || gain > 1.01f) { anyNonTrivialGain = true; break; }
-            }
-            Assert.IsTrue(anyNonTrivialGain,
-                "expected at least one wall/object echo-audio candidate near the concave corner to carry a non-trivial (not ~1.0) interference gain");
-        }
-
-        [UnityTest]
         public IEnumerator RoomBuilder_HotelLayout_ExposesSixFeatureEdges_MatchingTheLayout()
         {
             // The shipped Gameplay.unity (SceneBuilder.BuildGameplayScene) is
@@ -791,45 +751,23 @@ namespace EchoLocation.Tests
             DebugSeams.AdvanceClock(6f);
             for (int i = 0; i < 60; i++) yield return null;
 
-            var zeroWallSamples = SamplesOnSegment(new Vector2(11.75f, 4.75f), new Vector2(15.75f, 4.75f));
-            Assert.Greater(zeroWallSamples.Count, 0, "vacuity guard: expected samples on the zero-reflectivity far wall");
-            foreach (int i in zeroWallSamples)
+            var zeroWallProbes = RevealProbe.PointsOn(new Vector2(11.75f, 4.75f), new Vector2(15.75f, 4.75f));
+            Assert.Greater(zeroWallProbes.Count, 0, "vacuity guard: expected probe points on the zero-reflectivity far wall");
+            foreach (var p in zeroWallProbes)
             {
-                Assert.AreEqual(MemoryState.Forgotten, _surfaceMemory.StateOf(i),
-                    "the live scene's 0%-reflective far wall must never reveal");
+                Assert.AreEqual(MemoryState.Forgotten, _gpu.StateAt(p),
+                    $"the live scene's 0%-reflective far wall must never reveal (point {p})");
             }
 
-            var sideWallSamples = SamplesOnSegment(new Vector2(11.75f, 1.75f), new Vector2(11.75f, 4.75f));
-            Assert.Greater(sideWallSamples.Count, 0, "vacuity guard: expected samples on the room's own (full-reflectivity) side wall");
+            var sideWallProbes = RevealProbe.PointsOn(new Vector2(11.75f, 1.75f), new Vector2(11.75f, 4.75f));
+            Assert.Greater(sideWallProbes.Count, 0, "vacuity guard: expected probe points on the room's own (full-reflectivity) side wall");
             bool anySideRevealed = false;
-            foreach (int i in sideWallSamples)
+            foreach (var p in sideWallProbes)
             {
-                if (_surfaceMemory.StateOf(i) != MemoryState.Forgotten) { anySideRevealed = true; break; }
+                if (_gpu.StateAt(p) != MemoryState.Forgotten) { anySideRevealed = true; break; }
             }
             Assert.IsTrue(anySideRevealed,
                 "the room's own side wall (reflectivity 1.0) must still reveal - proves the far wall's silence is about reflectivity, not room reachability");
-        }
-
-        // margin trims both ends: the exact corner vertex at t=0/t=len is
-        // shared with the adjacent (different-reflectivity) edge - see
-        // RoomBuilder.AddPolygonSamplesWithCorners's comment on why
-        // SurfaceMemory needs per-edge samples kept distinct at corners.
-        private System.Collections.Generic.List<int> SamplesOnSegment(Vector2 a, Vector2 b, float margin = 0.1f, float tol = 0.05f)
-        {
-            var result = new System.Collections.Generic.List<int>();
-            var dir = b - a;
-            float len = dir.magnitude;
-            var dirN = dir / len;
-            for (int i = 0; i < _room.Samples.Count; i++)
-            {
-                var p = _room.Samples.Positions[i];
-                var toP = p - a;
-                float along = Vector2.Dot(toP, dirN);
-                if (along < margin || along > len - margin) continue;
-                var closest = a + dirN * Mathf.Clamp(along, 0f, len);
-                if (Vector2.Distance(p, closest) <= tol) result.Add(i);
-            }
-            return result;
         }
     }
 }
