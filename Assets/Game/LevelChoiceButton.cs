@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace EchoLocation.Game
 {
-    // "Level 1: First echo" button on the start screen. Each tap picks the
+    // "LEVEL 01" button on the start screen. Each tap picks the
     // next level (wrapping around); Start then plays it. Built at runtime
     // by cloning the Start button, like SoundChoiceButton.
     public class LevelChoiceButton : MonoBehaviour
@@ -40,7 +40,7 @@ namespace EchoLocation.Game
         {
             if (_label == null) return;
             int i = LevelSession.CurrentIndex;
-            _label.text = Strings.Format(StringKey.LevelTitle, i + 1, LevelSession.NameOf(LevelSession.Order[i]));
+            _label.text = SonarStyle.Caps(Strings.Format(StringKey.LevelChoice, i + 1));
         }
     }
 }

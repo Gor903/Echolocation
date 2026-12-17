@@ -4,27 +4,77 @@ using UnityEngine.SceneManagement;
 
 namespace EchoLocation.Game
 {
+    // Start screen in the Sonar look: rings behind a star and the spaced
+    // title, the headphones line, then START / LEVEL / SOUND in one row
+    // (a second row would fall off a wide phone's screen: the canvas
+    // matches width, so the visible height can be ~860 units), and the
+    // stars earned so far in the top-right corner.
     public class StartScreen : MonoBehaviour
     {
         public Button startButton;
         public Text titleText;
         public Text headphonesText;
 
+        private const float RowY = -190f;
+
         public void Awake()
         {
-            if (titleText != null) titleText.text = Strings.Get(StringKey.Title);
-            if (headphonesText != null) headphonesText.text = Strings.Get(StringKey.HeadphonesNotice);
-            // Sound and level choice side by side under Start: a second row
-            // below would fall off a wide phone's screen (the canvas
-            // matches width, so the visible height can be ~860 units).
-            SoundChoiceButton.CreateFrom(startButton, startButton != null
-                ? startButton.GetComponent<RectTransform>().anchoredPosition + new Vector2(-290f, -130f)
-                : Vector2.zero);
-            if (startButton != null)
+            if (Camera.main != null) Camera.main.backgroundColor = SonarStyle.Ground;
+
+            var parent = titleText != null ? titleText.rectTransform.parent as RectTransform
+                : startButton != null ? startButton.transform.parent as RectTransform : null;
+            if (parent != null)
             {
-                LevelChoiceButton.CreateFrom(startButton, startButton.GetComponent<RectTransform>().anchoredPosition + new Vector2(290f, -130f));
-                startButton.onClick.AddListener(OnStartClicked);
+                SonarStyle.Rings(parent, new Vector2(0f, 100f), 6, 91f, 0.16f);
+                SonarStyle.MakeImage(parent, "TitleStar", ProceduralSprites.Star4(), Color.white, new Vector2(56f, 56f), new Vector2(0f, 215f));
+                ShowStarTotal(parent);
             }
+
+            if (titleText != null)
+            {
+                titleText.text = SonarStyle.Caps(Strings.Get(StringKey.Title));
+                SonarStyle.Title(titleText, 78, SonarStyle.Ink);
+                Place(titleText.rectTransform, new Vector2(0f, 95f), new Vector2(1800f, 130f));
+            }
+            if (headphonesText != null)
+            {
+                headphonesText.text = SonarStyle.Caps(Strings.Get(StringKey.HeadphonesNotice));
+                headphonesText.alignment = TextAnchor.MiddleCenter;
+                SonarStyle.Label(headphonesText, SonarStyle.LabelFontSize, SonarStyle.Muted);
+                Place(headphonesText.rectTransform, new Vector2(0f, -35f), new Vector2(1600f, 60f));
+            }
+
+            if (startButton == null) return;
+            // Clone first, then style: the clones are copies of Start.
+            var sound = SoundChoiceButton.CreateFrom(startButton, Vector2.zero);
+            var level = LevelChoiceButton.CreateFrom(startButton, Vector2.zero);
+            SonarStyle.StyleButton(startButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.StartButton), 410f, new Vector2(-502f, RowY));
+            if (level != null) SonarStyle.StyleButton(level.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 365f, new Vector2(-83f, RowY));
+            if (sound != null) SonarStyle.StyleButton(sound.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 575f, new Vector2(419f, RowY));
+            startButton.onClick.AddListener(OnStartClicked);
+        }
+
+        private static void ShowStarTotal(RectTransform parent)
+        {
+            int earned = 0;
+            foreach (var id in LevelSession.Order) earned += LevelSession.BestStars(id);
+            int possible = 3 * LevelSession.Count;
+            if (possible == 0) return;
+            var text = SonarStyle.MakeText(parent, "StarTotal", new Vector2(1f, 1f), new Vector2(-50f, -50f), new Vector2(300f, 50f), TextAnchor.MiddleRight);
+            SonarStyle.Label(text, SonarStyle.LabelFontSize, SonarStyle.Gold);
+            text.text = Strings.Format(StringKey.StarTotal, earned, possible);
+            var star = SonarStyle.MakeImage(parent, "StarTotalIcon", ProceduralSprites.Star4(), SonarStyle.Gold, new Vector2(30f, 30f), Vector2.zero);
+            var r = star.rectTransform;
+            r.anchorMin = r.anchorMax = new Vector2(1f, 1f);
+            r.anchoredPosition = new Vector2(-50f - text.preferredWidth - 0.22f * SonarStyle.LabelFontSize * text.text.Length - 28f, -50f);
+        }
+
+        private static void Place(RectTransform r, Vector2 position, Vector2 size)
+        {
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+            r.pivot = new Vector2(0.5f, 0.5f);
+            r.anchoredPosition = position;
+            r.sizeDelta = size;
         }
 
         private void OnStartClicked()

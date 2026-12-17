@@ -43,7 +43,7 @@ namespace EchoLocation.Game
 
         private void Refresh()
         {
-            if (_label != null) _label.text = SoundSettings.Label(SoundSettings.Current);
+            if (_label != null) _label.text = SonarStyle.Caps(SoundSettings.Label(SoundSettings.Current));
         }
 
         private void PlayPreview(EchoSound sound)

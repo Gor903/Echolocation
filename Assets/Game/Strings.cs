@@ -25,6 +25,16 @@ namespace EchoLocation.Game
         RestartLevel,
         KeyCounter,
         TouchedRed,
+        Paused,
+        SignalLost,
+        RedIsDeadly,
+        TouchedRedOnLevel,
+        TryAgain,
+        Menu,
+        HudLevel,
+        LevelChoice,
+        ThreeStarsAt,
+        StarTotal,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -39,24 +49,39 @@ namespace EchoLocation.Game
             { StringKey.StartButton, "Start" },
             { StringKey.HeadphonesNotice, "Headphones required" },
             { StringKey.PauseResume, "Resume" },
-            { StringKey.PauseQuit, "Quit" },
+            { StringKey.PauseQuit, "Quit to menu" },
             { StringKey.SoundLabel, "Sound" },
             { StringKey.SoundWaterDrop, "Water drop" },
             { StringKey.SoundSonar, "Sonar" },
             { StringKey.SoundGlassBell, "Glass bell" },
             // {0} level number, {1} level name.
             { StringKey.LevelTitle, "Level {0}: {1}" },
-            { StringKey.WaveCounter, "Waves: {0}" },
+            { StringKey.WaveCounter, "Waves {0:00}" },
             { StringKey.LevelComplete, "Level complete" },
             { StringKey.AllLevelsComplete, "All levels complete" },
-            { StringKey.WavesUsed, "Waves used: {0}" },
+            { StringKey.WavesUsed, "Waves used {0:00}" },
             { StringKey.NextLevel, "Next level" },
             { StringKey.PlayAgain, "Play again" },
             { StringKey.Retry, "Retry" },
             { StringKey.RestartLevel, "Restart" },
             // {0} keys picked up, {1} keys in the level.
-            { StringKey.KeyCounter, "Keys: {0} / {1}" },
+            { StringKey.KeyCounter, "Keys {0} / {1}" },
             { StringKey.TouchedRed, "Red is deadly. Try again" },
+            { StringKey.Paused, "Paused" },
+            { StringKey.SignalLost, "Signal lost" },
+            { StringKey.RedIsDeadly, "Red is deadly" },
+            // {0} level number.
+            { StringKey.TouchedRedOnLevel, "You touched red · Level {0:00}" },
+            { StringKey.TryAgain, "Try again" },
+            { StringKey.Menu, "Menu" },
+            // In-game top-left line: {0} level number, {1} level name.
+            { StringKey.HudLevel, "Lvl {0:00} · {1}" },
+            // Start screen level picker: {0} level number.
+            { StringKey.LevelChoice, "Level {0:00}" },
+            // {0} waves needed for three stars.
+            { StringKey.ThreeStarsAt, "3 stars at {0:00}" },
+            // {0} stars earned, {1} stars possible.
+            { StringKey.StarTotal, "{0} / {1}" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()

@@ -122,6 +122,124 @@ namespace EchoLocation.Game
             return _white;
         }
 
+        // ---- Sonar UI (17 Dec): thin-line frames, rings and icons ----
+
+        private static readonly System.Collections.Generic.Dictionary<string, Sprite> _ui = new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        // A 9-sliced square frame: a 3-unit line on the border and the
+        // inside filled at fillAlpha (0 = hollow). 100 pixels per unit so
+        // one texture pixel is one canvas unit and the line stays thin at
+        // any button size. Use with Image.Type.Sliced.
+        public static Sprite Frame(float fillAlpha)
+        {
+            string key = "frame" + fillAlpha.ToString("0.00");
+            if (_ui.TryGetValue(key, out var cached) && cached != null) return cached;
+            const int size = 16, line = 3, border = 5;
+            var tex = NewTexture(size);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                bool edge = x < line || y < line || x >= size - line || y >= size - line;
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, edge ? 1f : fillAlpha));
+            }
+            tex.Apply();
+            var sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+            _ui[key] = sprite;
+            return sprite;
+        }
+
+        // A circle outline (line = thickness as a fraction of the radius)
+        // with the inside filled at fillAlpha. dashes > 0 cuts the line
+        // into that many dashes.
+        public static Sprite Ring(float line, float fillAlpha, int dashes = 0)
+        {
+            string key = $"ring{line:0.000}/{fillAlpha:0.00}/{dashes}";
+            if (_ui.TryGetValue(key, out var cached) && cached != null) return cached;
+            var sprite = MakeAlphaSprite(256, (u, v) =>
+            {
+                float r = Mathf.Sqrt(u * u + v * v);
+                if (r > 1f) return 0f;
+                if (r < 1f - line) return fillAlpha;
+                if (dashes > 0)
+                {
+                    float a = (Mathf.Atan2(v, u) / (2f * Mathf.PI) + 1f) * dashes;
+                    if (a - Mathf.Floor(a) > 0.5f) return fillAlpha;
+                }
+                return 1f;
+            });
+            _ui[key] = sprite;
+            return sprite;
+        }
+
+        // Pause icon: two upright bars.
+        public static Sprite PauseIcon()
+        {
+            if (_ui.TryGetValue("pause", out var cached) && cached != null) return cached;
+            var sprite = MakeAlphaSprite(64, (u, v) =>
+                Mathf.Abs(v) < 0.55f && Mathf.Abs(Mathf.Abs(u) - 0.25f) < 0.07f ? 1f : 0f);
+            _ui["pause"] = sprite;
+            return sprite;
+        }
+
+        // Wave icon for the voice button: a dot with two arcs either side,
+        // like sound going out.
+        public static Sprite WaveIcon()
+        {
+            if (_ui.TryGetValue("wave", out var cached) && cached != null) return cached;
+            var sprite = MakeAlphaSprite(128, (u, v) =>
+            {
+                float r = Mathf.Sqrt(u * u + v * v);
+                if (r < 0.14f) return 1f;
+                bool side = Mathf.Abs(v) < Mathf.Abs(u) * 0.95f;
+                if (!side) return 0f;
+                if (Mathf.Abs(r - 0.48f) < 0.06f) return 1f;
+                if (Mathf.Abs(r - 0.86f) < 0.06f) return 1f;
+                return 0f;
+            });
+            _ui["wave"] = sprite;
+            return sprite;
+        }
+
+        // Four-pointed star, like the player's star, for ratings and the
+        // title screen.
+        public static Sprite Star4()
+        {
+            if (_ui.TryGetValue("star4", out var cached) && cached != null) return cached;
+            const float k = 0.2f;
+            var pts = new[]
+            {
+                new Vector2(0f, 1f), new Vector2(k, k), new Vector2(1f, 0f), new Vector2(k, -k),
+                new Vector2(0f, -1f), new Vector2(-k, -k), new Vector2(-1f, 0f), new Vector2(-k, k),
+            };
+            var sprite = MakeAlphaSprite(128, (u, v) => InPolygon(pts, new Vector2(u, v)) ? 1f : 0f);
+            _ui["star4"] = sprite;
+            return sprite;
+        }
+
+        // alphaAt(u, v): alpha at u, v in -1..1 (centre 0). 2x2
+        // supersampled for smooth edges.
+        private static Sprite MakeAlphaSprite(int size, System.Func<float, float, float> alphaAt)
+        {
+            var tex = NewTexture(size);
+            const int ss = 2;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float sum = 0f;
+                for (int sy = 0; sy < ss; sy++)
+                for (int sx = 0; sx < ss; sx++)
+                {
+                    float u = (x + (sx + 0.5f) / ss) / size * 2f - 1f;
+                    float v = (y + (sy + 0.5f) / ss) / size * 2f - 1f;
+                    sum += alphaAt(u, v);
+                }
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, sum / (ss * ss)));
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        }
+
         private static bool InPolygon(Vector2[] poly, Vector2 p)
         {
             bool inside = false;
