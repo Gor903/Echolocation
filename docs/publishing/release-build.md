@@ -93,11 +93,11 @@ the skill's `docs/resources.md` has the thresholds and the abort rules.
 ```sh
 # Apply every release setting (menu: Echolocation → Release → Apply Settings)
 $U/Unity -batchmode -nographics -projectPath . \
-  -executeMethod EchoLocation.Editor.ReleaseTool.CIApply -logFile apply.log
+  -executeMethod EchoLocation.EditorTools.ReleaseTool.CIApplyRelease -logFile apply.log
 
 # Preflight only; exit 1 and a named list when anything is wrong
 $U/Unity -batchmode -nographics -projectPath . \
-  -executeMethod EchoLocation.Editor.ReleaseTool.CIVerify -logFile verify.log
+  -executeMethod EchoLocation.EditorTools.ReleaseTool.CIVerifyRelease -logFile verify.log
 
 # Build; refuses to run when preflight fails
 set -a; . ~/keystores/echolocation-signing.env; set +a
@@ -105,11 +105,11 @@ systemd-run --user --scope -q \
   -p MemoryHigh=8G -p MemoryMax=10G -p CPUQuota=600% \
   nice -n 10 \
   $U/Unity -batchmode -nographics -projectPath . \
-    -executeMethod EchoLocation.Editor.ReleaseTool.CIBuild -logFile build.log
+    -executeMethod EchoLocation.EditorTools.ReleaseTool.CIBuildRelease -logFile build.log
 
 # Every upload needs a higher version code — bumped here, never by hand
 $U/Unity -batchmode -nographics -projectPath . \
-  -executeMethod EchoLocation.Editor.ReleaseTool.CIBumpVersionCode -logFile bump.log
+  -executeMethod EchoLocation.EditorTools.ReleaseTool.CIBumpVersionCode -logFile bump.log
 ```
 
 Exit code alone does not prove success — batch mode can exit 0 after
