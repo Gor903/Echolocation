@@ -68,6 +68,7 @@ namespace EchoLocation.Game
         private const int MaxMirrorFansPerPress = 8;
 
         private readonly List<VisibleInterval> _intervals = new List<VisibleInterval>();
+        private float _lastPressTime = float.NegativeInfinity;
 
         public void EmitVoice(Vector2 origin)
         {
@@ -81,6 +82,7 @@ namespace EchoLocation.Game
             ActiveVisibilityWaves.Clear();
             ActiveVisibilityWaves.Add(new VisibilityWave(now, poly.Origin, poly.Vertices, mirrors));
             VisibilityWaveVersion++;
+            _lastPressTime = now;
 
             OnVoiceEmitted?.Invoke(origin, _intervals);
         }
@@ -138,13 +140,12 @@ namespace EchoLocation.Game
             }
         }
 
-        // findings.txt rule 6: the next press is blocked while a wave is
-        // still running (plus the cooldown gap). Every echo that can reveal
-        // anything returns within the wave's life (its round trip is at
-        // most lifeDistance under the bounceKeep return budget).
-        // NegativeInfinity once the wave is gone, so the gate is a no-op.
-        public float VoiceBlockedUntil => ActiveVisibilityWaves.Count > 0
-            ? ActiveVisibilityWaves[ActiveVisibilityWaves.Count - 1].StartTime + tuning.lifeSeconds + tuning.voiceCooldown
-            : float.NegativeInfinity;
+        // findings.txt rule 6: the next press is blocked until the running
+        // wave has lived its whole life, plus the voiceCooldown gap. (Before
+        // 17 Dec the gate lapsed as soon as the wave was pruned, so the gap
+        // never actually applied.) Every echo that can reveal anything
+        // returns within the wave's life: its round trip is at most
+        // lifeDistance under the bounceKeep return budget.
+        public float VoiceBlockedUntil => _lastPressTime + tuning.lifeSeconds + tuning.voiceCooldown;
     }
 }

@@ -21,13 +21,12 @@ namespace EchoLocation.Game
 
             surfaceMemoryGpu.Initialize();
 
-            // IInputSource is an interface, so Unity can't serialize an
-            // assignment to PlayerController.InputSource made at scene-build
-            // time (SceneBuilder.cs) - it's silently lost, and Awake() falls
-            // back to a keyboard/gamepad source a touchscreen can never
-            // drive. touchUi is a real serialized reference, so wire it here
-            // instead, every time the scene actually loads.
-            player.InputSource = touchUi;
+            // IInputSource is an interface, so Unity can't serialize it: wire
+            // it here every time the scene loads. PlayerController.Awake has
+            // already made a keyboard/gamepad source; keep it alongside the
+            // touch controls so keys, a gamepad and Android Back (Escape)
+            // work too.
+            player.InputSource = new CombinedInputSource(touchUi, player.InputSource ?? new InputSystemSource());
             player.VoiceBlockedUntil = () => waveSystem.VoiceBlockedUntil;
 
             player.transform.position = room.playerSpawn;

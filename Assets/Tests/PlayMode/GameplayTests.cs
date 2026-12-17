@@ -437,6 +437,56 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
+        public IEnumerator Voice_StaysBlocked_DuringTheGapAfterTheWaveEnds()
+        {
+            // findings.txt rule 6: a gap between waves. The gate used to
+            // lapse the moment the old wave was pruned, so the gap never
+            // applied; it must hold until life + voiceCooldown.
+            Assume.That(_room.tuning.voiceCooldown, Is.GreaterThan(0.2f));
+            _fakeInput.VoicePressedThisFrame = true;
+            yield return null;
+            _fakeInput.VoicePressedThisFrame = false;
+            float startTime = _waveSystem.ActiveVisibilityWaves[0].StartTime;
+
+            DebugSeams.AdvanceClock(_room.tuning.lifeSeconds + 0.1f);
+            yield return null; // the wave is pruned here
+            Assert.AreEqual(0, _waveSystem.ActiveVisibilityWaves.Count, "vacuity guard: the first wave is over");
+
+            _fakeInput.VoicePressedThisFrame = true; // inside the gap
+            yield return null;
+            Assert.AreEqual(0, _waveSystem.ActiveVisibilityWaves.Count, "a press inside the gap must not start a wave");
+            _fakeInput.VoicePressedThisFrame = false;
+            Assert.Greater(_waveSystem.VoiceBlockedUntil, startTime + _room.tuning.lifeSeconds);
+        }
+
+        [UnityTest]
+        public IEnumerator CombinedInput_TakesPressesAndMovesFromEitherSource()
+        {
+            var touch = new FakeInputSource();
+            var keys = new FakeInputSource { VoicePressedThisFrame = true, MoveAxis = new Vector2(1f, 0f) };
+            touch.MoveAxis = new Vector2(0f, 1f);
+            var both = new CombinedInputSource(touch, keys);
+            Assert.IsTrue(both.VoicePressedThisFrame);
+            Assert.IsFalse(both.PausePressedThisFrame);
+            Assert.AreEqual(1f, both.MoveAxis.magnitude, 1e-4f, "summed moves are clamped to length 1");
+            touch.PausePressedThisFrame = true;
+            Assert.IsTrue(both.PausePressedThisFrame);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator GameplayScene_PlayerInput_IsTouchPlusKeyboard()
+        {
+            // SetUp swapped in a fake; reload to see what GameBootstrap wires.
+            SceneManager.LoadScene("Gameplay");
+            yield return null;
+            yield return null;
+            var player = Object.FindFirstObjectByType<PlayerController>();
+            Assert.IsInstanceOf<CombinedInputSource>(player.InputSource,
+                "touch controls and keyboard/gamepad/Back must both drive the player");
+        }
+
+        [UnityTest]
         public IEnumerator ExpiredWave_IsPruned_FromActiveVisibilityWaves()
         {
             _fakeInput.VoicePressedThisFrame = true;
