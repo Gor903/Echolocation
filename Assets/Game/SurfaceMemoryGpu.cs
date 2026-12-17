@@ -14,15 +14,13 @@ namespace EchoLocation.Game
     {
         private const int RingSlotCount = 4;
         private const int TrailSlot = RingSlotCount;
-        // Red no-echo walls: built once in Initialize, lit by the shader
-        // only near the player (_PlayerPos), never by the wave.
+        // Red no-echo walls: built once in Initialize. The wave never lights
+        // them; only a press made close to one does (_NearPress).
+        private const int NearPressCount = 4;
         private const int NoEchoSlot = TrailSlot + 1;
 
         public TuningAsset tuning;
         public RoomBuilder room;
-        // Set by GameBootstrap; no-echo walls light up near it. Null (tests)
-        // parks the shader's player position far away, so they stay dark.
-        public Transform player;
 
         // Assigned by SceneBuilder (D8: a real asset, not Shader.Find at
         // runtime) - slots 0..3 use revealMaterial, slot 4 (the trail) uses
@@ -85,9 +83,15 @@ namespace EchoLocation.Game
         private static readonly int GradientDecayId = Shader.PropertyToID("_GradientDecay");
         private static readonly int TrailFloorId = Shader.PropertyToID("_TrailFloor");
         private static readonly int TrailFadeSecondsId = Shader.PropertyToID("_TrailFadeSeconds");
-        private static readonly int PlayerPosId = Shader.PropertyToID("_PlayerPos");
+        private static readonly int NearPressId = Shader.PropertyToID("_NearPress");
         private static readonly int NearFullId = Shader.PropertyToID("_NearFull");
         private static readonly int NearRadiusId = Shader.PropertyToID("_NearRadius");
+
+        // The last NearPressCount presses (x, y, press time), oldest
+        // overwritten first, so a red wall lit by one press keeps its own
+        // hold+fade when the next press is made somewhere else.
+        private readonly Vector4[] _nearPresses = new Vector4[NearPressCount];
+        private int _nearPressNext;
 
         private RevealLedger _ledger;
         private Mesh[] _meshes;
@@ -108,6 +112,7 @@ namespace EchoLocation.Game
 
         public void Awake()
         {
+            for (int i = 0; i < NearPressCount; i++) _nearPresses[i] = new Vector4(1e6f, 1e6f, -1e6f, 0f);
             _meshes = new Mesh[NoEchoSlot + 1];
             _slotColors = new List<Color>[RingSlotCount];
             for (int i = 0; i < RingSlotCount; i++) _slotColors[i] = new List<Color>();
@@ -138,6 +143,8 @@ namespace EchoLocation.Game
         {
             _ledger = new RevealLedger(room.Segments.All.Count);
             LastPressSlot = -1;
+            for (int i = 0; i < NearPressCount; i++) _nearPresses[i] = new Vector4(1e6f, 1e6f, -1e6f, 0f);
+            _nearPressNext = 0;
 
             var all = room.Segments.All;
             _convexAtStart = new Vector2?[all.Count];
@@ -152,7 +159,7 @@ namespace EchoLocation.Game
 
         // One strip per no-echo wall (reflectivity at or below RevealGate's
         // floor), flagged near-mode (uv0.y = 1): the shader ignores the
-        // wave and lights it by the player's distance instead. Written
+        // wave and lights it only when a press is made close to it. Written
         // directly, not via WriteMesh, so MeshRebuildCount stays Press()'s.
         private void BuildNoEchoMesh()
         {
@@ -209,8 +216,7 @@ namespace EchoLocation.Game
             Shader.SetGlobalFloat(GradientDecayId, tuning.revealGradientDecay);
             Shader.SetGlobalFloat(TrailFloorId, tuning.trailFloor);
             Shader.SetGlobalFloat(TrailFadeSecondsId, tuning.trailFadeSeconds);
-            Vector2 playerPos = player != null ? (Vector2)player.position : new Vector2(1e6f, 1e6f);
-            Shader.SetGlobalVector(PlayerPosId, new Vector4(playerPos.x, playerPos.y, 0f, 0f));
+            Shader.SetGlobalVectorArray(NearPressId, _nearPresses);
             Shader.SetGlobalFloat(NearFullId, tuning.noEchoNearFull);
             Shader.SetGlobalFloat(NearRadiusId, tuning.noEchoNearRadius);
         }
@@ -234,6 +240,9 @@ namespace EchoLocation.Game
 
             int slot = (LastPressSlot + 1) % RingSlotCount;
             LastPressSlot = slot;
+
+            _nearPresses[_nearPressNext] = new Vector4(origin.x, origin.y, pressTime, 0f);
+            _nearPressNext = (_nearPressNext + 1) % NearPressCount;
 
             _verts.Clear();
             _colors.Clear();
