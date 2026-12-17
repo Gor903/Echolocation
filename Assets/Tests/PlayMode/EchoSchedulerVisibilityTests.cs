@@ -149,10 +149,10 @@ namespace EchoLocation.Tests
             }
             Assert.IsNotNull(efChunk, "vacuity guard: wall EF (segment 4) must be part of this press - NearD sees part of it");
 
-            int slot = FieldInt(efChunk, "MeshSlot");
+            int slot = FieldInt(efChunk, "Slot");
             int vertexStart = FieldInt(efChunk, "VertexStart");
             int vertexCount = FieldInt(efChunk, "VertexCount");
-            float chunkRevealAt = FieldFloat(efChunk, "RevealAt");
+            float chunkRevealAt = FieldFloat(efChunk, "RevealTime"); // SurfaceMemoryGpu.ChunkAddress
             var efMidpoint = _room.Segments.All[WallEfSegmentId]
                 .PointAt((FieldFloat(efChunk, "T0") + FieldFloat(efChunk, "T1")) * 0.5f).ToUnity();
 

@@ -1391,6 +1391,7 @@ MonoBehaviour:
   cameraRig: {fileID: 1452918414}
   pauseOverlay: {fileID: 1097890801}
   touchUi: {fileID: 301072792}
+  loadLevel: 0
 --- !u!4 &1733276614
 Transform:
   m_ObjectHideFlags: 0
