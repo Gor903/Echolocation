@@ -175,7 +175,7 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator RingBuffer_KeepsAtMostFourPresses_AndTheTrailMeshSurvivesTheFifth()
+        public IEnumerator RingBuffer_KeepsAtMostRingSlotsPresses_AndTheTrailMeshSurvivesTheNext()
         {
             // Press 1 reveals FullReflectivityRoomCentre's own far wall
             // (world y = -4.75, x in [-2,2] - HotelLayout's room 0).
@@ -183,23 +183,21 @@ namespace EchoLocation.Tests
             int slotAfterPress1 = _gpu.LastPressSlot;
             Assert.AreEqual(0, slotAfterPress1);
 
-            // Presses 2-5 all come from a different, mutually-occluded room,
-            // so none of them touch room 0's far wall again.
-            _gpu.Press(OtherRoomCentre, pressTime: 1f);
-            Assert.AreEqual(1, _gpu.LastPressSlot);
-            _gpu.Press(OtherRoomCentre, pressTime: 2f);
-            Assert.AreEqual(2, _gpu.LastPressSlot);
-            _gpu.Press(OtherRoomCentre, pressTime: 3f);
-            Assert.AreEqual(3, _gpu.LastPressSlot);
-            _gpu.Press(OtherRoomCentre, pressTime: 4f);
+            // The next presses all come from a different, mutually-occluded
+            // room, so none of them touch room 0's far wall again.
+            for (int i = 1; i < SurfaceMemoryGpu.RingSlots; i++)
+            {
+                _gpu.Press(OtherRoomCentre, pressTime: i);
+                Assert.AreEqual(i, _gpu.LastPressSlot);
+            }
+            _gpu.Press(OtherRoomCentre, pressTime: SurfaceMemoryGpu.RingSlots);
             Assert.AreEqual(0, _gpu.LastPressSlot, "the ring must wrap back to slot 0, overwriting press 1");
             yield return null;
 
             Assert.IsFalse(MeshContainsPointNear(_gpu.SlotMesh(0), new Vector2(0f, -4.75f), 0.3f),
-                "slot 0 was overwritten by press 5 and must no longer show press 1's far wall");
+                "slot 0 was overwritten and must no longer show press 1's far wall");
 
-            const int trailSlot = 4;
-            Assert.IsTrue(MeshContainsPointNear(_gpu.SlotMesh(trailSlot), new Vector2(0f, -4.75f), 0.3f),
+            Assert.IsTrue(MeshContainsPointNear(_gpu.SlotMesh(SurfaceMemoryGpu.TrailSlotIndex), new Vector2(0f, -4.75f), 0.3f),
                 "the trail mesh must still show press 1's far wall after it has fallen out of the ring");
         }
 
@@ -238,7 +236,7 @@ namespace EchoLocation.Tests
             Assert.AreEqual(farPoints.Count, lit, "every visible wall beyond echo reach must be recorded");
 
             var trail = new List<Vector3>();
-            _gpu.SlotMesh(4).GetVertices(trail);
+            _gpu.SlotMesh(SurfaceMemoryGpu.TrailSlotIndex).GetVertices(trail);
             bool trailReachesFar = false;
             foreach (var v in trail)
                 if (Vector2.Distance(origin, v) > reach + 0.2f) { trailReachesFar = true; break; }

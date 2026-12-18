@@ -1,0 +1,32 @@
+// Level 25: the pillar hall, but some pillars are red. Grey ones
+// echo; red ones are silent and deadly.
+{
+  "format": 1,
+  "name": "Red pillars",
+  "hint": "Not every pillar is safe",
+  "redKills": true,
+
+  "room": [
+    [-7, -4], [7, -4], [7, 4], [-7, 4]
+  ],
+
+  "spawn": [-6.2, -3.2],
+  "exit": { "at": [6.2, 3.2], "size": 0.8 },
+
+  "objects": [
+    { "kind": "pillar", "at": [-4.2, -2.2], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [-4.2, 0], "size": [0.9, 0.9], "type": "silent" },
+    { "kind": "pillar", "at": [-4.2, 2.2], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [-1.4, -2.2], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [-1.4, 0], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [-1.4, 2.2], "size": [0.9, 0.9], "type": "silent" },
+    { "kind": "pillar", "at": [1.4, -2.2], "size": [0.9, 0.9], "type": "silent" },
+    { "kind": "pillar", "at": [1.4, 0], "size": [0.9, 0.9], "type": "silent" },
+    { "kind": "pillar", "at": [1.4, 2.2], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [4.2, -2.2], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [4.2, 0], "size": [0.9, 0.9] },
+    { "kind": "pillar", "at": [4.2, 2.2], "size": [0.9, 0.9], "type": "silent" }
+  ],
+
+  "stars": { "three": 4, "two": 8 }
+}

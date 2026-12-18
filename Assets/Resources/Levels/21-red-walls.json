@@ -1,4 +1,4 @@
-// Level 4: a U-shaped corridor. Its far right wall is silent: it never
+// Level 21: a U-shaped corridor. Its far right wall is silent: it never
 // echoes, and only shows red when you send a wave right next to it.
 {
   "format": 1,

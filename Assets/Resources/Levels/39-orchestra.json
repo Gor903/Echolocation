@@ -1,0 +1,37 @@
+// Level 39: four corners, each with its own sound: a drip, a hum, a
+// tick and a bell. A clock door in the middle wall leads to the exit side.
+{
+  "format": 1,
+  "name": "Orchestra",
+  "hint": "Every corner has its own voice",
+
+  "room": [
+    [-7, -4], [-0.1, -4], [-0.1, -0.6], [0.1, -0.6],
+    [0.1, -4], [7, -4], [7, -0.1], [4, -0.1],
+    [4, 0.1], [7, 0.1], [7, 4], [0.1, 4],
+    [0.1, 0.6], [-0.1, 0.6], [-0.1, 4], [-7, 4],
+    [-7, 0.1], [-4, 0.1], [-4, -0.1], [-7, -0.1]
+  ],
+
+  "spawn": [-6, 3],
+  "exit": { "at": [6, -3], "size": 0.8 },
+
+  "objects": [
+    { "kind": "table", "at": [-5, -2] },
+    { "kind": "shelf", "at": [-2.5, 2.5] },
+    { "kind": "box", "at": [3, 2.5] }
+  ],
+
+  "doors": [
+    { "at": [0, 0], "size": [0.16, 1.24], "every": 7, "open": 3, "offset": 3 }
+  ],
+
+  "sources": [
+    { "at": [-6.4, 3.5], "sound": "drip", "every": 4, "offset": 0.5 },
+    { "at": [-6.4, -3.5], "sound": "hum", "every": 6, "offset": 2 },
+    { "at": [6.4, 3.5], "sound": "tick", "every": 3, "offset": 1 },
+    { "at": [6.4, -3.5], "sound": "bell", "every": 5, "offset": 3 }
+  ],
+
+  "stars": { "three": 2, "two": 5 }
+}

@@ -1,0 +1,34 @@
+// Level 28: a timed plate (7 s) and red blocks on the way to the door.
+// Learn the path first, then run it.
+{
+  "format": 1,
+  "name": "Red run",
+  "hint": "Learn the path before you press the plate",
+  "redKills": true,
+
+  "room": [
+    [-8, -3], [2.9, -3], [2.9, -0.9], [3.1, -0.9],
+    [3.1, -3], [6, -3], [6, 3], [3.1, 3],
+    [3.1, 0.9], [2.9, 0.9], [2.9, 3], [-8, 3]
+  ],
+
+  "spawn": [0, 0],
+  "exit": { "at": [5, 2], "size": 0.8 },
+
+  "objects": [
+    { "kind": "box", "at": [-5, 1], "size": [0.6, 2], "type": "silent" },
+    { "kind": "box", "at": [-3, -1], "size": [0.6, 2], "type": "silent" },
+    { "kind": "box", "at": [-1, 1], "size": [0.6, 2], "type": "silent" },
+    { "kind": "box", "at": [1.2, -1.2], "size": [0.6, 1.6], "type": "silent" }
+  ],
+
+  "plates": [
+    { "id": "t", "at": [-7.1, -2.1], "seconds": 7 }
+  ],
+
+  "doors": [
+    { "at": [3, 0], "size": [0.16, 1.84], "plate": "t" }
+  ],
+
+  "stars": { "three": 5, "two": 9 }
+}

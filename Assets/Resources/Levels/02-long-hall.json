@@ -1,0 +1,21 @@
+// Level 2: a long hall. A wave only travels about 7.5 m, so the exit
+// at the far end stays dark until you walk closer and send another.
+{
+  "format": 1,
+  "name": "Long hall",
+  "hint": "A wave only travels so far. Walk on, then send another",
+
+  "room": [
+    [-2, -1.5], [16, -1.5], [16, 1.5], [-2, 1.5]
+  ],
+
+  "spawn": [-1, 0],
+  "exit": { "at": [15, 0], "size": 0.8 },
+
+  "objects": [
+    { "kind": "box", "at": [5, 1] },
+    { "kind": "box", "at": [10, -1] }
+  ],
+
+  "stars": { "three": 2, "two": 4 }
+}

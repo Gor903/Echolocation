@@ -1,0 +1,35 @@
+// Level 38: a red corridor with a clock door at the end. A drip by each
+// red block shows it. Time your run to the bell.
+{
+  "format": 1,
+  "name": "Red rhythm",
+  "hint": "Red on both sides, and the door won't wait",
+  "redKills": true,
+
+  "room": [
+    [-7, -2, "silent"], [2.9, -2], [2.9, -0.7], [3.1, -0.7],
+    [3.1, -2, "silent"], [7, -2], [7, 2, "silent"], [3.1, 2],
+    [3.1, 0.7], [2.9, 0.7], [2.9, 2, "silent"], [-7, 2]
+  ],
+
+  "spawn": [-6.2, 0],
+  "exit": { "at": [5.6, 0], "size": 0.8 },
+
+  "objects": [
+    { "kind": "box", "at": [-4, 1.1], "size": [0.6, 1.4], "type": "silent" },
+    { "kind": "box", "at": [-1.5, -1.1], "size": [0.6, 1.4], "type": "silent" },
+    { "kind": "box", "at": [1, 1.1], "size": [0.6, 1.4], "type": "silent" }
+  ],
+
+  "doors": [
+    { "at": [3, 0], "size": [0.16, 1.44], "every": 7, "open": 3, "offset": 5 }
+  ],
+
+  "sources": [
+    { "at": [-4, 0], "sound": "drip", "every": 4, "offset": 1 },
+    { "at": [-1.5, 0], "sound": "drip", "every": 4, "offset": 2 },
+    { "at": [1, 0], "sound": "drip", "every": 4, "offset": 3 }
+  ],
+
+  "stars": { "three": 3, "two": 6 }
+}

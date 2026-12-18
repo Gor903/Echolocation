@@ -1,0 +1,34 @@
+// Level 37: a plate opens the first door for good. The second door is
+// a clock door: wait for its bell.
+{
+  "format": 1,
+  "name": "Bell and plate",
+  "hint": "A plate first, then the bell",
+
+  "room": [
+    [-7, -3], [-2.1, -3], [-2.1, -2.2], [-1.9, -2.2],
+    [-1.9, -3], [1.9, -3], [1.9, 1], [2.1, 1],
+    [2.1, -3], [7, -3], [7, 3], [2.1, 3],
+    [2.1, 2.2], [1.9, 2.2], [1.9, 3], [-1.9, 3],
+    [-1.9, -1], [-2.1, -1], [-2.1, 3], [-7, 3]
+  ],
+
+  "spawn": [-6, 2],
+  "exit": { "at": [6, -2], "size": 0.8 },
+
+  "objects": [
+    { "kind": "table", "at": [-4.5, -0.5] },
+    { "kind": "box", "at": [0, -0.5] }
+  ],
+
+  "plates": [
+    { "id": "p", "at": [-3, 2.1] }
+  ],
+
+  "doors": [
+    { "at": [-2, -1.6], "size": [0.16, 1.24], "plate": "p" },
+    { "at": [2, 1.6], "size": [0.16, 1.24], "every": 7, "open": 3, "offset": 2 }
+  ],
+
+  "stars": { "three": 3, "two": 6 }
+}

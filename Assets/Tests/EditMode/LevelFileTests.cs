@@ -58,14 +58,17 @@ namespace EchoLocation.Tests
         [Test]
         public void EveryLevel_ParsesAndPassesLevelCheck()
         {
+            // Every broken level at once, not just the first.
+            var all = new List<string>();
             foreach (var id in LevelOrder())
             {
                 var level = Load(id);
                 var problems = LevelCheck.Problems(level, PlayerRadius);
-                Assert.IsEmpty(problems, $"{id}: {string.Join("; ", problems)}");
+                if (problems.Count > 0) all.Add($"{id}: {string.Join("; ", problems)}");
                 Assert.IsFalse(string.IsNullOrEmpty(level.Name), id);
                 Assert.Greater(new Polygon(level.Room).SignedArea(), 0f, $"{id}: room must end up counter-clockwise");
             }
+            Assert.IsEmpty(all, string.Join("\n", all));
         }
 
         [Test]
@@ -79,14 +82,14 @@ namespace EchoLocation.Tests
         [Test]
         public void AroundTheCorner_ExitIsHiddenFromTheSpawn()
         {
-            var level = Load("02-around-the-corner");
+            var level = Load("03-around-the-corner");
             Assert.IsFalse(ExitVisibleFrom(level, level.Spawn), "the exit must need a second wave from elsewhere");
         }
 
         [Test]
         public void Hotel_MatchesTheOldHotelLayout()
         {
-            var level = Load("05-hotel");
+            var level = Load("22-hotel");
             var hotel = HotelLayout.Default;
             Assert.AreEqual(hotel.Points.Length, level.Room.Length);
             for (int i = 0; i < hotel.Points.Length; i++)
@@ -134,6 +137,52 @@ namespace EchoLocation.Tests
                         Assert.Greater(LevelCheck.DistanceToSegment(level.Spawn, o.Points[i], o.Points[(i + 1) % o.Points.Length]), 0.6f, id);
                 }
             }
+        }
+
+        // Gor's plan (18 Dec): 40 levels in four packs of ten. 1-10 only
+        // walls and furniture, no red; 11-20 plates/keys/doors, no red;
+        // 21-30 red walls (deadly from 23); 31-40 sound sources and clock
+        // doors.
+        [Test]
+        public void FortyLevels_InFourPacks()
+        {
+            var order = LevelOrder();
+            Assert.AreEqual(40, order.Count);
+            for (int i = 0; i < order.Count; i++)
+            {
+                var level = Load(order[i]);
+                int pack = i / 10;
+                bool hasRed = HasRed(level);
+                bool hasDoorsOrPlates = level.Doors.Count > 0 || level.Plates.Count > 0 || level.Keys.Count > 0;
+                bool hasSound = level.Sources.Count > 0 || level.Doors.Exists(d => d.Timed);
+                string id = order[i];
+                StringAssert.StartsWith((i + 1).ToString("00") + "-", id, "file names are numbered in play order");
+                switch (pack)
+                {
+                    case 0:
+                        Assert.IsFalse(hasRed || hasDoorsOrPlates || hasSound, $"{id}: the first pack is only about finding the exit");
+                        break;
+                    case 1:
+                        Assert.IsTrue(level.Doors.Count > 0, $"{id}: pack 2 levels have doors");
+                        Assert.IsFalse(hasRed || hasSound, id);
+                        break;
+                    case 2:
+                        Assert.IsTrue(hasRed, $"{id}: pack 3 levels have red");
+                        Assert.IsFalse(hasSound, id);
+                        Assert.AreEqual(i >= 22, level.RedKills, $"{id}: red kills from level 23 on");
+                        break;
+                    default:
+                        Assert.IsTrue(hasSound, $"{id}: pack 4 levels have sounds on a beat");
+                        break;
+                }
+            }
+        }
+
+        private static bool HasRed(LevelData level)
+        {
+            foreach (var r in level.RoomReflectivity) if (r <= 0.01f) return true;
+            foreach (var o in level.Objects) if (o.Reflectivity == 0f) return true;
+            return false;
         }
 
         private static bool ExitVisibleFrom(LevelData level, Vec2 from)

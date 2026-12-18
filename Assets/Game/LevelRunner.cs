@@ -44,6 +44,15 @@ namespace EchoLocation.Game
         // ...and within this of a door, holding its key, opens it.
         private const float DoorReach = 0.15f;
         private RectTransform _uiRoot;
+        private WaveSystem _waves;
+        // Seconds into the level (stops while paused or dead): sources and
+        // timed doors keep their beat from this.
+        private float _levelTime;
+        private readonly System.Collections.Generic.List<SoundSourceMarker> _sourceMarkers = new System.Collections.Generic.List<SoundSourceMarker>();
+        private int[] _sourceCounts;
+        // Per door: its bell (timed doors only), and the last tick played.
+        private SoundSourceMarker[] _doorBells;
+        private int[] _doorTicks;
 
         private Text _waveCounter;
         private Text _hudLevel;
@@ -57,16 +66,32 @@ namespace EchoLocation.Game
         public int KeysHeld => _keysHeld.Count;
         public LevelData Level => _level;
         public FloorMarker Exit => _exit;
+        public float LevelTime => _levelTime;
+        public int SourceWaves { get; private set; }
 
-        public void Init(LevelData level, RoomBuilder room, PlayerController player, PauseOverlay pause, TuningAsset tuning)
+        public void Init(LevelData level, RoomBuilder room, PlayerController player, PauseOverlay pause, TuningAsset tuning, WaveSystem waves = null)
         {
             _level = level;
             _player = player;
             _pause = pause;
             _room = room;
             _tuning = tuning;
-            _exit = FloorMarker.Create("Exit", room.transform, level.Exit.Center, level.Exit.Size, FloorMarker.ExitColour,
-                diamond: false, chimePitch: 1f, tuning, room);
+            _waves = waves;
+            var listener = player != null ? player.transform : null;
+            _exit = FloorMarker.CreateGoal(room.transform, level.Exit.Center, level.Exit.Size, tuning, room, listener);
+            for (int i = 0; i < level.Sources.Count; i++)
+                _sourceMarkers.Add(SoundSourceMarker.Create($"Source_{i + 1}_{level.Sources[i].Sound}", room.transform,
+                    level.Sources[i].Position, level.Sources[i].Sound, room, listener));
+            _sourceCounts = new int[level.Sources.Count];
+            _doorBells = new SoundSourceMarker[level.Doors.Count];
+            _doorTicks = new int[level.Doors.Count];
+            for (int d = 0; d < level.Doors.Count; d++)
+            {
+                if (!level.Doors[d].Timed) continue;
+                _doorBells[d] = SoundSourceMarker.Create($"DoorBell_{d + 1}", room.transform, Centroid(level.Doors[d].Points),
+                    SourceSound.Bell, room, listener);
+                _doorTicks[d] = -1;
+            }
             for (int i = 0; i < level.Keys.Count; i++)
                 _keyMarkers.Add(FloorMarker.Create($"Key_{level.Keys[i].Id}", room.transform, level.Keys[i].Position, 0.4f,
                     EchoAudio.DoorColor, diamond: true, chimePitch: 1.25f, tuning, room));
@@ -138,6 +163,12 @@ namespace EchoLocation.Game
             if (Completed) return;
             WavesUsed++;
             RefreshCounter();
+            RevealMarkers(origin);
+        }
+
+        // Exit, keys and plates answer any wave, the player's or a source's.
+        private void RevealMarkers(Vector2 origin)
+        {
             _exit.OnWave(origin);
             for (int i = 0; i < _keyMarkers.Count; i++) if (!_keyTaken[i]) _keyMarkers[i].OnWave(origin);
             foreach (var m in _plateMarkers) m.OnWave(origin);
@@ -169,8 +200,11 @@ namespace EchoLocation.Game
             if (Completed || _player == null) return;
 
             var pos = ((Vector2)_player.transform.position).ToCore();
+            _levelTime += Time.deltaTime;
+            UpdateSources();
             UpdateKeys(pos);
             UpdatePlates(pos);
+            UpdateTimedDoors(pos);
             if (_level.RedKills && TouchingRed(pos))
             {
                 Die();
@@ -226,6 +260,71 @@ namespace EchoLocation.Game
                 if (!shouldOpen && _room.IsDoorOpen(d) && new Polygon(door.Points).Contains(pos)) continue;
                 OpenDoor(d, shouldOpen);
             }
+        }
+
+        // Each source sounds on its own beat: its sound, a flash, and a wave
+        // from where it is that lights walls like the player's would.
+        private void UpdateSources()
+        {
+            for (int i = 0; i < _level.Sources.Count; i++)
+            {
+                var source = _level.Sources[i];
+                int count = source.CountAt(_levelTime);
+                if (count <= _sourceCounts[i]) continue;
+                _sourceCounts[i] = count;
+                _sourceMarkers[i].Sound(source.Sound);
+                var at = source.Position.ToUnity();
+                if (_waves != null) _waves.EmitSource(at);
+                RevealMarkers(at);
+                SourceWaves++;
+            }
+        }
+
+        // A timed door ticks three times before it opens, rings its bell
+        // as it opens, and shuts again after "open" seconds (never on the
+        // player standing in it).
+        private void UpdateTimedDoors(Vec2 pos)
+        {
+            for (int d = 0; d < _level.Doors.Count; d++)
+            {
+                var door = _level.Doors[d];
+                if (!door.Timed) continue;
+                bool shouldOpen = door.OpenAt(_levelTime);
+
+                // Seconds until the next opening (ticks at 3, 2, 1).
+                float until = NextOpening(door, _levelTime) - _levelTime;
+                int tick = Mathf.CeilToInt(until);
+                if (!shouldOpen && tick >= 1 && tick <= 3 && tick != _doorTicks[d])
+                {
+                    _doorTicks[d] = tick;
+                    _doorBells[d].Sound(SourceSound.Tick, 0.8f, flash: false);
+                }
+
+                if (shouldOpen && !_room.IsDoorOpen(d))
+                {
+                    _doorTicks[d] = -1;
+                    _doorBells[d].Sound(SourceSound.Bell);
+                    OpenDoor(d, true);
+                    continue;
+                }
+                if (!shouldOpen && _room.IsDoorOpen(d))
+                {
+                    if (DistanceToLoop(door.Points, pos) <= _tuning.playerRadius + 0.02f) continue;
+                    if (new Polygon(door.Points).Contains(pos)) continue;
+                    OpenDoor(d, false);
+                }
+            }
+        }
+
+        // When a timed door next opens (beats so far = the next one's index).
+        private static float NextOpening(LevelDoor door, float now) =>
+            door.Offset + door.Every * Schedule.Count(now, door.Every, door.Offset);
+
+        private static Vec2 Centroid(Vec2[] pts)
+        {
+            var sum = Vec2.Zero;
+            foreach (var p in pts) sum = sum + p;
+            return sum * (1f / pts.Length);
         }
 
         private void OpenDoor(int d, bool open)
@@ -319,6 +418,7 @@ namespace EchoLocation.Game
         private void Complete()
         {
             Completed = true;
+            _exit.BeaconOn = false;
             _player.enabled = false;
             int stars = _level.StarsFor(WavesUsed);
             LevelSession.RecordStars(_level.Id, stars);

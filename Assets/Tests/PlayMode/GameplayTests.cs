@@ -22,7 +22,7 @@ namespace EchoLocation.Tests
         {
             // These tests were written against the hotel corridor, now the
             // 05-hotel world file; play it whatever level is saved.
-            LevelSession.ForcedLevelId = "05-hotel";
+            LevelSession.ForcedLevelId = "22-hotel";
             SceneManager.LoadScene("Gameplay");
             yield return null;
             yield return null; // let Awake/Start finish wiring the scene
@@ -519,7 +519,7 @@ namespace EchoLocation.Tests
             // builds the same walls the old hard-coded layout did.
             yield return null;
             Assert.IsNotNull(_room.Level, "Gameplay must build the room from a world file");
-            Assert.AreEqual("05-hotel", _room.Level.Id);
+            Assert.AreEqual("22-hotel", _room.Level.Id);
 
             var layout = HotelLayout.Default;
             Assert.AreEqual(6, layout.FeatureEdge.Length);

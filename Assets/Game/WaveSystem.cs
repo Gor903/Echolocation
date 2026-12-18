@@ -45,13 +45,16 @@ namespace EchoLocation.Game
             public readonly Vec2 Origin;
             public readonly Vec2[] Fan;
             public readonly MirrorWave[] Mirrors;
+            // false: sent by a sound source in the level, not the player.
+            public readonly bool FromPlayer;
 
-            public VisibilityWave(float startTime, Vec2 origin, Vec2[] fan, MirrorWave[] mirrors)
+            public VisibilityWave(float startTime, Vec2 origin, Vec2[] fan, MirrorWave[] mirrors, bool fromPlayer = true)
             {
                 StartTime = startTime;
                 Origin = origin;
                 Fan = fan;
                 Mirrors = mirrors;
+                FromPlayer = fromPlayer;
             }
         }
 
@@ -63,6 +66,11 @@ namespace EchoLocation.Game
         // Fired once per press with the origin and the press' visible
         // intervals (the list is reused on the next press: copy if kept).
         public System.Action<Vector2, IReadOnlyList<VisibleInterval>> OnVoiceEmitted;
+        // Same, for a wave sent by a sound source in the level (LevelRunner).
+        // It lights walls like the player's own wave but plays no echo
+        // clicks (the source's own sound is played instead) and never
+        // touches the player's voice gate.
+        public System.Action<Vector2, IReadOnlyList<VisibleInterval>> OnSourceEmitted;
 
         // The plan's fill-rate cap on reflection strips per press.
         private const int MaxMirrorFansPerPress = 8;
@@ -77,14 +85,27 @@ namespace EchoLocation.Game
             var poly = Visibility.Compute(origin.ToCore(), room.Segments, lifeDistance, _intervals);
             var mirrors = BuildMirrorWaves(poly.Origin, _intervals, lifeDistance);
 
-            // One wave at a time: the voice gate (VoiceBlockedUntil) already
-            // holds the next press until this one's life is over.
-            ActiveVisibilityWaves.Clear();
+            // One player wave at a time: the voice gate (VoiceBlockedUntil)
+            // already holds the next press until this one's life is over.
+            // Source waves running at the same time are kept.
+            ActiveVisibilityWaves.RemoveAll(w => w.FromPlayer);
             ActiveVisibilityWaves.Add(new VisibilityWave(now, poly.Origin, poly.Vertices, mirrors));
             VisibilityWaveVersion++;
             _lastPressTime = now;
 
             OnVoiceEmitted?.Invoke(origin, _intervals);
+        }
+
+        // A sound source in the level sounds: one wave from there, drawn and
+        // lighting walls like the player's, without the echo strips (kept
+        // for the player's own voice so the screen stays readable).
+        public void EmitSource(Vector2 origin)
+        {
+            float now = ClockDriver.EchoClock.Now;
+            var poly = Visibility.Compute(origin.ToCore(), room.Segments, tuning.LifeDistance, _intervals);
+            ActiveVisibilityWaves.Add(new VisibilityWave(now, poly.Origin, poly.Vertices, System.Array.Empty<MirrorWave>(), fromPlayer: false));
+            VisibilityWaveVersion++;
+            OnSourceEmitted?.Invoke(origin, _intervals);
         }
 
         // Builds up to MaxMirrorFansPerPress strips from the visible-and-

@@ -35,8 +35,11 @@ that from where the player sends a wave never lights.
 
   "spawn": [-3, 0],
 
-  // Win point: a square on the floor. Dark until a wave reaches it with a
-  // clear line, then it glows warm white and chimes. Walking onto it
+  // Win point: a square on the floor, drawn as a warm four-pointed star.
+  // Dark until a wave reaches it with a clear line, then it glows and
+  // chimes; once found it keeps pulsing faintly. From the start it gives
+  // a soft twinkle every 2.5 s (louder when near, panned left/right,
+  // muffled behind walls) so it can be followed by ear. Walking onto it
   // finishes the level. "exit": [x, y] also works (size 0.8).
   "exit": { "at": [1.75, 4], "size": 0.8 },
 
@@ -67,7 +70,20 @@ that from where the player sends a wave never lights.
   // the player and the wave until it opens. Needs "key" or "plate".
   // Let it sink ~2 cm into the walls either side so no sound leaks past.
   // A key door opens when you walk up to it holding the key.
+  // A clock door opens on its own: "every": 8, "open": 3, "offset": 4
+  // = open from 4 s to 7 s, 12 s to 15 s, ... It ticks 3 times before
+  // it opens and rings a bell as it opens. Never shuts on the player.
+  // Each door needs exactly one of "key", "plate" or "every".
   "doors": [{ "at": [1, 0], "size": [0.16, 1.84], "key": "pink" }],
+
+  // Optional. Sound sources: something that sounds on a beat (every
+  // "every" seconds, min 2, default 3; the first one "offset" seconds in).
+  // Each sound sends out a wave from where it is: it lights walls (as
+  // seen by the player), the exit, keys and plates, and shows red walls
+  // within ~1.2 m - for free, it doesn't count as a wave.
+  // "sound": "drip" (default, blue), "bell" (gold), "tick" (white) or
+  // "hum" (violet).
+  "sources": [{ "at": [4.2, 2.4], "sound": "drip", "every": 3, "offset": 1 }],
 
   // Optional, default false. Danger: touching any red (silent) wall or
   // object kills, and the level starts over.
@@ -83,7 +99,7 @@ Shapes: keep objects square or polygonal. Round objects only reveal as a
 faceted outline, so don't use them (Gor, 17 Dec).
 
 To wall off part of a room with a doorway, put the dividing wall in the room
-outline itself (see `06-the-key.json`) rather than as wall objects, so there
+outline itself (see `17-the-key.json`) rather than as wall objects, so there
 are no cracks for the wave to slip through. The level tests check that every
 door is needed: the exit can't be reached or seen from the spawn with all
 doors shut.
@@ -94,15 +110,53 @@ ids never change (`RoomBuilder.SetDoorOpen`).
 
 ## Shipped levels
 
-| File | What it teaches |
-| --- | --- |
-| `01-first-echo` | one wave shows the exit in a plain room |
-| `02-around-the-corner` | walls hide things; move and send another wave |
-| `03-furniture` | objects have their own colours; exit in a nook behind an inner wall |
-| `04-red-walls` | a silent red wall in a U-shaped corridor |
-| `05-hotel` | the old hotel corridor, exit in the far top room |
-| `06-the-key` | find the key, open the pink door |
-| `07-pressure-plate` | a plate opens the door for good |
-| `08-hurry` | a timed plate: 6 s to reach the door |
-| `09-deadly-red` | red now kills; weave between red blocks |
-| `10-red-key` | key guarded by red blocks, red wall past the door |
+Forty levels in four packs of ten (Gor, 18 Dec). Each file's top comment
+says what it teaches. `LevelFileTests.FortyLevels_InFourPacks` keeps the
+packs honest (no red before 21, no sounds before 31, and so on).
+
+| # | File | Name |
+| --- | --- | --- |
+| | **1-10: find the exit** (walls, furniture, soft walls; no red, no doors) | |
+| 1 | `01-first-echo` | First echo |
+| 2 | `02-long-hall` | Long hall |
+| 3 | `03-around-the-corner` | Around the corner |
+| 4 | `04-zigzag` | Zigzag |
+| 5 | `05-furniture` | Furniture |
+| 6 | `06-soft-walls` | Soft walls |
+| 7 | `07-pillar-hall` | Pillar hall |
+| 8 | `08-two-doorways` | Two doorways |
+| 9 | `09-serpent` | Serpent |
+| 10 | `10-four-rooms` | Four rooms |
+| | **11-20: plates, keys and doors** | |
+| 11 | `11-pressure-plate` | Pressure plate |
+| 12 | `12-hidden-plate` | Hidden plate |
+| 13 | `13-two-plates` | Two plates |
+| 14 | `14-hurry` | Hurry |
+| 15 | `15-pick-a-plate` | Pick a plate |
+| 16 | `16-long-run` | Long run |
+| 17 | `17-the-key` | The key |
+| 18 | `18-plate-then-key` | Plate, then key |
+| 19 | `19-quick-key` | Quick key |
+| 20 | `20-locked-hotel` | Locked hotel |
+| | **21-30: red walls** (harmless in 21-22, deadly from 23) | |
+| 21 | `21-red-walls` | Red walls |
+| 22 | `22-hotel` | The hotel |
+| 23 | `23-deadly-red` | Deadly red |
+| 24 | `24-slalom` | Slalom |
+| 25 | `25-red-pillars` | Red pillars |
+| 26 | `26-red-plate` | Red plate |
+| 27 | `27-red-key` | Red key |
+| 28 | `28-red-run` | Red run |
+| 29 | `29-red-serpent` | Red serpent |
+| 30 | `30-red-hotel` | Red hotel |
+| | **31-40: sounds on a beat** (sound sources, clock doors) | |
+| 31 | `31-dripping-tap` | Dripping tap |
+| 32 | `32-follow-the-drips` | Follow the drips |
+| 33 | `33-clock-door` | Clock door |
+| 34 | `34-ticking-danger` | Ticking danger |
+| 35 | `35-two-clocks` | Two clocks |
+| 36 | `36-dark-hall` | Dark hall |
+| 37 | `37-bell-and-plate` | Bell and plate |
+| 38 | `38-red-rhythm` | Red rhythm |
+| 39 | `39-orchestra` | Orchestra |
+| 40 | `40-last-echo` | Last echo |

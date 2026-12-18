@@ -1,0 +1,35 @@
+// Level 34: red blocks in the dark, each with a clock ticking right
+// next to it. Every tick shows the red around it.
+{
+  "format": 1,
+  "name": "Ticking danger",
+  "hint": "Ticks warn you where the red is",
+  "redKills": true,
+
+  "room": [
+    [-7, -3], [7, -3], [7, 3], [-7, 3]
+  ],
+
+  "spawn": [-6.2, -2.2],
+  "exit": { "at": [6.2, 2.2], "size": 0.8 },
+
+  "objects": [
+    { "kind": "box", "at": [-4, -1], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [-2, 1.2], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [0, -0.6], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [2, 1.4], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [3.8, -0.4], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "box", "at": [5.2, 1.4], "size": [0.8, 0.8], "type": "silent" }
+  ],
+
+  "sources": [
+    { "at": [-4, -0.2], "sound": "tick", "every": 3, "offset": 0.5 },
+    { "at": [-2, 0.4], "sound": "tick", "every": 3, "offset": 1 },
+    { "at": [0, 0.2], "sound": "tick", "every": 3, "offset": 1.5 },
+    { "at": [2, 0.6], "sound": "tick", "every": 3, "offset": 2 },
+    { "at": [3.8, 0.4], "sound": "tick", "every": 3, "offset": 2.5 },
+    { "at": [5.2, 0.6], "sound": "tick", "every": 3, "offset": 3 }
+  ],
+
+  "stars": { "three": 2, "two": 5 }
+}

@@ -1,0 +1,20 @@
+// Level 29: a narrow serpent with red walls. The gaps at the bends are
+// only 1.4 m wide.
+{
+  "format": 1,
+  "name": "Red serpent",
+  "hint": "Tight bends, red walls. Wave before every turn",
+  "redKills": true,
+
+  "room": [
+    [-6, -4, "silent"], [-3.1, -4, "silent"], [-3.1, 2.6, "silent"], [-2.9, 2.6, "silent"],
+    [-2.9, -4, "silent"], [2.9, -4, "silent"], [2.9, 2.6, "silent"], [3.1, 2.6, "silent"],
+    [3.1, -4, "silent"], [6, -4], [6, 4, "silent"], [0.1, 4, "silent"],
+    [0.1, -2.6, "silent"], [-0.1, -2.6, "silent"], [-0.1, 4, "silent"], [-6, 4]
+  ],
+
+  "spawn": [-4.5, -3],
+  "exit": { "at": [4.5, 3], "size": 0.8 },
+
+  "stars": { "three": 6, "two": 11 }
+}

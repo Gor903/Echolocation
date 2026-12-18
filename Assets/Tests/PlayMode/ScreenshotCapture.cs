@@ -48,7 +48,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator CaptureGameplaySequence()
         {
-            LevelSession.ForcedLevelId = "05-hotel";
+            LevelSession.ForcedLevelId = "22-hotel";
             SceneManager.LoadScene("Gameplay");
             yield return null;
             yield return null;
