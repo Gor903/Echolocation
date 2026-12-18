@@ -192,7 +192,7 @@ namespace EchoLocation.EditorTools
             var camGo = new GameObject("CIShotCamera");
             var cam = camGo.AddComponent<Camera>();
             cam.orthographic = true;
-            cam.orthographicSize = 9f;
+            cam.orthographicSize = EchoLocation.Game.CameraRig.DefaultViewHalfHeight;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
             cam.nearClipPlane = 0.01f;

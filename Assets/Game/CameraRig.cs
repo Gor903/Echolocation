@@ -10,6 +10,14 @@ namespace EchoLocation.Game
     {
         public Transform target;
 
+        // Half the screen height in metres. Was 9; Gor (18 Dec) found the
+        // rooms small on the phone, so 6.5 shows everything ~40% bigger.
+        // Lit walls only reach ~2.8 m from the player (EchoReach), so they
+        // stay well on screen; the camera follows the player, so big levels
+        // scroll as before.
+        public const float DefaultViewHalfHeight = 6.5f;
+        public float viewHalfHeight = DefaultViewHalfHeight;
+
         // World units per screen pixel through the main camera, for every
         // "...Px" tuning value (stripe width, ring width and spacing).
         public static float WorldPerPixel()
@@ -26,7 +34,7 @@ namespace EchoLocation.Game
             _camera = GetComponent<Camera>();
             if (_camera == null) _camera = gameObject.AddComponent<Camera>();
             _camera.orthographic = true;
-            _camera.orthographicSize = 9f;
+            _camera.orthographicSize = viewHalfHeight > 0f ? viewHalfHeight : DefaultViewHalfHeight;
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = Color.black;
             transform.position = new Vector3(0, 0, -10);
