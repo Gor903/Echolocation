@@ -2,15 +2,49 @@
 // (without ".json"). Add a new world file here to put it in the game.
 {
   "levels": [
+    // 1-10: Find the exit
     "01-first-echo",
-    "02-around-the-corner",
-    "03-furniture",
-    "04-red-walls",
-    "05-hotel",
-    "06-the-key",
-    "07-pressure-plate",
-    "08-hurry",
-    "09-deadly-red",
-    "10-red-key"
+    "02-long-hall",
+    "03-around-the-corner",
+    "04-zigzag",
+    "05-furniture",
+    "06-soft-walls",
+    "07-pillar-hall",
+    "08-two-doorways",
+    "09-serpent",
+    "10-four-rooms",
+    // 11-20: Plates, keys and doors
+    "11-pressure-plate",
+    "12-hidden-plate",
+    "13-two-plates",
+    "14-hurry",
+    "15-pick-a-plate",
+    "16-long-run",
+    "17-the-key",
+    "18-plate-then-key",
+    "19-quick-key",
+    "20-locked-hotel",
+    // 21-30: Red walls
+    "21-red-walls",
+    "22-hotel",
+    "23-deadly-red",
+    "24-slalom",
+    "25-red-pillars",
+    "26-red-plate",
+    "27-red-key",
+    "28-red-run",
+    "29-red-serpent",
+    "30-red-hotel",
+    // 31-40: Sounds on a beat
+    "31-dripping-tap",
+    "32-follow-the-drips",
+    "33-clock-door",
+    "34-ticking-danger",
+    "35-two-clocks",
+    "36-dark-hall",
+    "37-bell-and-plate",
+    "38-red-rhythm",
+    "39-orchestra",
+    "40-last-echo"
   ]
 }

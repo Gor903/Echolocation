@@ -1,0 +1,28 @@
+// Level 10: four rooms around a cross of walls, each joined to the next
+// by a doorway. The exit is in the room furthest from you.
+{
+  "format": 1,
+  "name": "Four rooms",
+  "hint": "Go round. Every room has two doorways",
+
+  "room": [
+    [-8, -5], [-0.1, -5], [-0.1, -3.4], [0.1, -3.4],
+    [0.1, -5], [8, -5], [8, -0.1], [4.8, -0.1],
+    [4.8, 0.1], [8, 0.1], [8, 5], [0.1, 5],
+    [0.1, 3.4], [-0.1, 3.4], [-0.1, 5], [-8, 5],
+    [-8, 0.1], [-4.8, 0.1], [-4.8, -0.1], [-8, -0.1]
+  ],
+
+  "spawn": [-6.5, 4],
+  "exit": { "at": [6.5, -4], "size": 0.8 },
+
+  "objects": [
+    { "kind": "wall", "points": [[-0.1, -2.2], [0.1, -2.2], [0.1, -0.1], [3.6, -0.1], [3.6, 0.1], [0.1, 0.1], [0.1, 2.2], [-0.1, 2.2], [-0.1, 0.1], [-3.6, 0.1], [-3.6, -0.1], [-0.1, -0.1]] },
+    { "kind": "table", "at": [-4.5, 2.5] },
+    { "kind": "shelf", "at": [4.5, 3.5] },
+    { "kind": "box", "at": [-5, -3] },
+    { "kind": "chair", "at": [3, -2.5] }
+  ],
+
+  "stars": { "three": 4, "two": 7 }
+}

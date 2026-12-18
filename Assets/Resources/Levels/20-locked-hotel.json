@@ -1,0 +1,41 @@
+// Level 20: a short hotel corridor. The plate in the first room opens
+// the second room, where the key is. The key opens the room with the exit.
+{
+  "format": 1,
+  "name": "Locked hotel",
+  "hint": "Search the rooms in order",
+
+  "room": [
+    [-3, -1], [0.9, -1], [0.9, -1.2], [0, -1.2],
+    [0, -4], [3, -4], [3, -1.2], [2.1, -1.2],
+    [2.1, -1], [6.9, -1], [6.9, -1.2], [6, -1.2],
+    [6, -4], [9, -4], [9, -1.2], [8.1, -1.2],
+    [8.1, -1], [14, -1], [14, 1], [12.1, 1],
+    [12.1, 1.2], [13, 1.2], [13, 4], [10, 4],
+    [10, 1.2], [10.9, 1.2], [10.9, 1], [-3, 1]
+  ],
+
+  "spawn": [-2, 0],
+  "exit": { "at": [11.5, 3], "size": 0.8 },
+
+  "objects": [
+    { "kind": "table", "at": [2, -2.4] },
+    { "kind": "shelf", "at": [12.3, 3.6] },
+    { "kind": "box", "at": [4.5, 0.5] }
+  ],
+
+  "keys": [
+    { "id": "pink", "at": [7.5, -3.2] }
+  ],
+
+  "plates": [
+    { "id": "p", "at": [0.6, -3.4] }
+  ],
+
+  "doors": [
+    { "at": [7.5, -1.1], "size": [1.24, 0.16], "plate": "p" },
+    { "at": [11.5, 1.1], "size": [1.24, 0.16], "key": "pink" }
+  ],
+
+  "stars": { "three": 5, "two": 9 }
+}

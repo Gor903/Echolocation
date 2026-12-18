@@ -39,6 +39,12 @@ namespace EchoLocation.Core
                 if (!room.Contains(level.Keys[i].Position)) problems.Add($"key {i + 1} is outside the room");
             for (int i = 0; i < level.Plates.Count; i++)
                 if (!room.Contains(level.Plates[i].Center)) problems.Add($"plate {i + 1} is outside the room");
+            for (int i = 0; i < level.Sources.Count; i++)
+            {
+                if (!room.Contains(level.Sources[i].Position)) problems.Add($"sound source {i + 1} is outside the room");
+                foreach (var o in level.Objects)
+                    if (new Polygon(o.Points).Contains(level.Sources[i].Position)) problems.Add($"sound source {i + 1} is inside an object");
+            }
             for (int i = 0; i < level.Doors.Count; i++)
             {
                 if (new Polygon(level.Doors[i].Points).Contains(level.Spawn)) problems.Add($"spawn is inside door {i + 1}");
@@ -107,7 +113,9 @@ namespace EchoLocation.Core
                 {
                     if (open[d]) continue;
                     var door = level.Doors[d];
-                    bool opens = door.Key != null
+                    bool opens = door.Timed
+                        ? grid.Reached(p => DistanceToLoop(door.Points, p) <= playerRadius + 0.2f)
+                        : door.Key != null
                         ? level.Keys.Exists(k => k.Id == door.Key && grid.Reached(p => Vec2.Distance(p, k.Position) <= KeyPickupRadius))
                         : level.Plates.Exists(pl => pl.Id == door.Plate && grid.Reached(pl.Contains));
                     if (opens)
@@ -119,6 +127,8 @@ namespace EchoLocation.Core
                 if (!changed) return false;
             }
         }
+
+        public static float DistanceToLoop(Vec2[] loop, Vec2 p) => ClearanceTo(loop, p);
 
         // How close the player's centre must come to a key to pick it up
         // (LevelRunner uses the same number).

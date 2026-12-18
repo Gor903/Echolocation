@@ -37,7 +37,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Key_PickedUp_ThenWalkingToTheDoor_OpensIt()
         {
-            yield return Load("06-the-key");
+            yield return Load("17-the-key");
             Assert.AreEqual(1, _room.Doors.Count);
             Assert.IsFalse(_room.IsDoorOpen(0));
             int segments = _room.Segments.All.Count;
@@ -57,7 +57,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Door_StaysShut_WithoutTheKey()
         {
-            yield return Load("06-the-key");
+            yield return Load("17-the-key");
             DebugSeams.ForcePlayerAt(_player, new Vector2(0.5f, 0f));
             yield return null;
             Assert.IsFalse(_room.IsDoorOpen(0));
@@ -66,7 +66,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Plate_OpensItsDoor_ForGood()
         {
-            yield return Load("07-pressure-plate");
+            yield return Load("11-pressure-plate");
             DebugSeams.ForcePlayerAt(_player, _boot.Level.Level.Plates[0].Center.ToUnity());
             yield return null;
             Assert.IsTrue(_room.IsDoorOpen(0));
@@ -78,7 +78,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator TouchingRed_KillsThePlayer_OnDangerLevels()
         {
-            yield return Load("09-deadly-red");
+            yield return Load("23-deadly-red");
             Assert.IsTrue(_boot.Level.Level.RedKills);
             // Box at (-2.5,-1.2), 0.8 wide: its left face is x = -2.9.
             DebugSeams.ForcePlayerAt(_player, new Vector2(-2.9f - _room.tuning.playerRadius - 0.02f, -1.2f));
@@ -90,10 +90,52 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator RedWalls_AreHarmless_BeforeTheDangerStage()
         {
-            yield return Load("04-red-walls");
+            yield return Load("21-red-walls");
             DebugSeams.ForcePlayerAt(_player, new Vector2(3f - _room.tuning.playerRadius - 0.02f, 0f));
             yield return null;
             Assert.IsFalse(_boot.Level.Dead);
+        }
+
+        [UnityTest]
+        public IEnumerator SoundSource_SendsItsOwnWave_WithoutCountingOne()
+        {
+            yield return Load("31-dripping-tap");
+            var level = _boot.Level;
+            Assert.AreEqual(1, level.Level.Sources.Count);
+            var waves = Object.FindFirstObjectByType<WaveSystem>();
+            float voiceGate = waves.VoiceBlockedUntil;
+            // The drip's first beat is 1 s in.
+            float until = Time.time + 1.6f;
+            while (Time.time < until && level.SourceWaves == 0) yield return null;
+            Assert.AreEqual(1, level.SourceWaves);
+            Assert.AreEqual(0, level.WavesUsed, "a source's wave is free");
+            Assert.AreEqual(voiceGate, waves.VoiceBlockedUntil, "a source's wave must not hold the player's voice");
+            Assert.IsTrue(waves.ActiveVisibilityWaves.Exists(w => !w.FromPlayer));
+        }
+
+        [UnityTest]
+        public IEnumerator ClockDoor_OpensOnItsBeat_AndShutsAgain()
+        {
+            yield return Load("33-clock-door");
+            var door = _boot.Level.Level.Doors[0];
+            Assert.IsTrue(door.Timed);
+            Assert.IsFalse(_room.IsDoorOpen(0));
+            // every 8, open 3, offset 4: open from 4 s to 7 s.
+            while (_boot.Level.LevelTime < door.Offset + 0.3f) yield return null;
+            Assert.IsTrue(_room.IsDoorOpen(0));
+            while (_boot.Level.LevelTime < door.Offset + door.OpenSeconds + 0.3f) yield return null;
+            Assert.IsFalse(_room.IsDoorOpen(0));
+        }
+
+        [UnityTest]
+        public IEnumerator Exit_IsAPulsingStar_ThatTwinkles()
+        {
+            yield return Load("01-first-echo");
+            var exit = _boot.Level.Exit;
+            Assert.IsTrue(exit.IsGoal);
+            float until = Time.time + 1.5f;
+            while (Time.time < until && exit.BeaconPings == 0) yield return null;
+            Assert.AreEqual(1, exit.BeaconPings, "the exit gives its first twinkle 1 s in");
         }
     }
 }

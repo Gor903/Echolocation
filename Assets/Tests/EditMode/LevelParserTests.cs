@@ -107,11 +107,55 @@ namespace EchoLocation.Tests
         }
 
         [Test]
+        public void Parse_TimedDoor_OpensOnItsBeat()
+        {
+            var level = LevelParser.Parse(DoorRoom.Replace("KEYS", "").Replace("DOOR", @"""every"": 8, ""open"": 3, ""offset"": 4"), "t");
+            var door = level.Doors[0];
+            Assert.IsTrue(door.Timed);
+            Assert.IsFalse(door.OpenAt(0f));
+            Assert.IsFalse(door.OpenAt(3.9f));
+            Assert.IsTrue(door.OpenAt(4f));
+            Assert.IsTrue(door.OpenAt(6.9f));
+            Assert.IsFalse(door.OpenAt(7.1f));
+            Assert.IsTrue(door.OpenAt(12.5f));
+            Assert.IsTrue(LevelCheck.ExitReachable(level, 0.3f));
+            Assert.IsFalse(LevelCheck.ExitReachable(level, 0.3f, openDoors: false));
+
+            StringAssert.Contains("\"open\" must be", Assert.Throws<LevelFormatException>(() =>
+                LevelParser.Parse(DoorRoom.Replace("KEYS", "").Replace("DOOR", @"""every"": 3, ""open"": 3"), "x")).Message);
+            StringAssert.Contains("exactly one", Assert.Throws<LevelFormatException>(() =>
+                LevelParser.Parse(DoorRoom.Replace("KEYS", @"""keys"": [{ ""id"": ""a"", ""at"": [1, 2.5] }],").Replace("DOOR", @"""key"": ""a"", ""every"": 6, ""open"": 2"), "x")).Message);
+        }
+
+        [Test]
+        public void Parse_Sources()
+        {
+            const string json = @"{ ""room"": [[0,0],[6,0],[6,3],[0,3]], ""spawn"": [1,1], ""exit"": [5,1],
+                ""sources"": [ { ""at"": [3, 2], ""sound"": ""bell"", ""every"": 4, ""offset"": 1 }, { ""at"": [4, 1] } ] }";
+            var level = LevelParser.Parse(json, "s");
+            Assert.AreEqual(2, level.Sources.Count);
+            Assert.AreEqual(SourceSound.Bell, level.Sources[0].Sound);
+            Assert.AreEqual(0, level.Sources[0].CountAt(0.9f));
+            Assert.AreEqual(1, level.Sources[0].CountAt(1f));
+            Assert.AreEqual(2, level.Sources[0].CountAt(5.5f));
+            Assert.AreEqual(SourceSound.Drip, level.Sources[1].Sound, "drip is the default");
+            Assert.AreEqual(3f, level.Sources[1].Every, "every 3 s is the default");
+            Assert.IsEmpty(LevelCheck.Problems(level, 0.3f));
+
+            StringAssert.Contains("unknown sound", Assert.Throws<LevelFormatException>(() =>
+                LevelParser.Parse(json.Replace("bell", "horn"), "x")).Message);
+            StringAssert.Contains("2 seconds or more", Assert.Throws<LevelFormatException>(() =>
+                LevelParser.Parse(json.Replace(@"""every"": 4", @"""every"": 1"), "x")).Message);
+            var outside = LevelParser.Parse(json.Replace("[4, 1]", "[9, 1]"), "o");
+            CollectionAssert.Contains(LevelCheck.Problems(outside, 0.3f), "sound source 2 is outside the room");
+        }
+
+        [Test]
         public void Parse_DoorErrors()
         {
             StringAssert.Contains("no key with id \"b\"", Assert.Throws<LevelFormatException>(() =>
                 LevelParser.Parse(DoorRoom.Replace("KEYS", @"""keys"": [{ ""id"": ""a"", ""at"": [1, 2.5] }],").Replace("DOOR", @"""key"": ""b"""), "x")).Message);
-            StringAssert.Contains("either \"key\" or \"plate\"", Assert.Throws<LevelFormatException>(() =>
+            StringAssert.Contains("one of \"key\", \"plate\" or \"every\"", Assert.Throws<LevelFormatException>(() =>
                 LevelParser.Parse(DoorRoom.Replace("KEYS", "").Replace(", DOOR", ""), "x")).Message);
         }
 

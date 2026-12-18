@@ -1,0 +1,24 @@
+// Level 24: a slalom. Red blocks stick out from the top and the
+// bottom in turn. Weave between them, and wave often.
+{
+  "format": 1,
+  "name": "Slalom",
+  "hint": "Red blocks from both sides. Weave",
+  "redKills": true,
+
+  "room": [
+    [-7, -1.8], [7, -1.8], [7, 1.8], [-7, 1.8]
+  ],
+
+  "spawn": [-6.2, 0],
+  "exit": { "at": [6.3, -1], "size": 0.8 },
+
+  "objects": [
+    { "kind": "box", "at": [-4, 0.75], "size": [0.6, 2], "type": "silent" },
+    { "kind": "box", "at": [-1.2, -0.75], "size": [0.6, 2], "type": "silent" },
+    { "kind": "box", "at": [1.6, 0.75], "size": [0.6, 2], "type": "silent" },
+    { "kind": "box", "at": [4.4, -0.75], "size": [0.6, 2], "type": "silent" }
+  ],
+
+  "stars": { "three": 5, "two": 9 }
+}

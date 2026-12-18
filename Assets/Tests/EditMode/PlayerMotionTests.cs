@@ -52,7 +52,7 @@ namespace EchoLocation.Tests
         [Test]
         public void WalkingIntoTheThinDividingWall_NeverGetsThrough()
         {
-            var level = Load("07-pressure-plate");
+            var level = Load("11-pressure-plate");
             var segments = SegmentsOf(level);
             // The wall's left face is x = 1.9; walk right into it from many
             // heights and angles, for a long time.

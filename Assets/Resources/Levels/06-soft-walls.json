@@ -1,0 +1,23 @@
+// Level 6: soft walls. Some walls echo weakly (reflectivity below 1):
+// they glow dimmer and sound quieter. The exit hides behind a soft inner wall.
+{
+  "format": 1,
+  "name": "Soft walls",
+  "hint": "Some walls only whisper back. Look for the dim ones",
+
+  "room": [
+    [-6, -3.5, 0.45], [6, -3.5], [6, 3.5, 0.45], [-6, 3.5]
+  ],
+
+  "spawn": [-5, -2.6],
+  "exit": { "at": [4.6, 2.4], "size": 0.8 },
+
+  "objects": [
+    { "kind": "wall", "at": [2.8, 1.2], "size": [3.6, 0.2], "type": 0.35 },
+    { "kind": "wall", "at": [1.1, 2.3], "size": [0.2, 2], "type": 0.35 },
+    { "kind": "table", "at": [-2.5, 1.5] },
+    { "kind": "chair", "at": [-1.5, 1.5] }
+  ],
+
+  "stars": { "three": 2, "two": 5 }
+}

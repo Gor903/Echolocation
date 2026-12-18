@@ -43,12 +43,59 @@ namespace EchoLocation.Core
     }
 
     // A door: a solid block (like an object) that blocks the player and
-    // the wave until it opens - by a key (Key) or a plate (Plate).
+    // the wave until it opens - by a key (Key), a plate (Plate), or on its
+    // own on a beat (Every > 0: open for OpenSeconds out of every Every
+    // seconds, starting Offset seconds into the level; a bell rings as it
+    // opens).
     public sealed class LevelDoor
     {
         public Vec2[] Points; // counter-clockwise
         public string Key;
         public string Plate;
+        public float Every;
+        public float OpenSeconds;
+        public float Offset;
+
+        public bool Timed => Every > 0f;
+
+        // Is a timed door open this many seconds into the level?
+        public bool OpenAt(float levelTime) => Schedule.InWindow(levelTime, Every, Offset, OpenSeconds);
+    }
+
+    // What a sound source sounds like. Each has its own pitch and colour.
+    public enum SourceSound { Drip, Bell, Tick, Hum }
+
+    // A sound source: something in the room that makes a noise on a
+    // schedule (every Every seconds, the first one Offset seconds into the
+    // level). Each sound sends out a wave from where it is, so walls near
+    // it light up as if the player had sent one there - for free.
+    public sealed class LevelSource
+    {
+        public Vec2 Position;
+        public SourceSound Sound;
+        public float Every;
+        public float Offset;
+
+        // How many times it has sounded by levelTime (0 before Offset).
+        public int CountAt(float levelTime) => Schedule.Count(levelTime, Every, Offset);
+    }
+
+    public static class Schedule
+    {
+        // Number of beats at Offset, Offset + Every, ... up to and including t.
+        public static int Count(float t, float every, float offset)
+        {
+            if (every <= 0f || t < offset) return 0;
+            return (int)Math.Floor((t - offset) / every) + 1;
+        }
+
+        // True during the first `length` seconds after each beat.
+        public static bool InWindow(float t, float every, float offset, float length)
+        {
+            if (every <= 0f || t < offset) return false;
+            float since = (t - offset) % every;
+            return since < length;
+        }
     }
 
     // The win point: an axis-aligned square the player walks onto.
@@ -79,6 +126,7 @@ namespace EchoLocation.Core
         public List<LevelKey> Keys = new List<LevelKey>();
         public List<LevelPlate> Plates = new List<LevelPlate>();
         public List<LevelDoor> Doors = new List<LevelDoor>();
+        public List<LevelSource> Sources = new List<LevelSource>();
         // Danger stage: touching a red (silent) wall or object kills.
         public bool RedKills;
         public Vec2 Spawn;
@@ -154,6 +202,7 @@ namespace EchoLocation.Core
             ParseExit(obj, level, id);
             ParseObjects(obj, level, id);
             ParseKeysPlatesDoors(obj, level, id);
+            ParseSources(obj, level, id);
             ParseStars(obj, level, id);
             if (obj.TryGetValue("redKills", out var redKills) && redKills != null)
             {
@@ -326,14 +375,47 @@ namespace EchoLocation.Core
                     Points = Shape(d, LevelObjectKind.Door, where),
                     Key = Text(d, "key", where),
                     Plate = Text(d, "plate", where),
+                    Every = Number(d, "every", where, required: false, fallback: 0f),
+                    OpenSeconds = Number(d, "open", where, required: false, fallback: 0f),
+                    Offset = Number(d, "offset", where, required: false, fallback: 0f),
                 };
-                if ((door.Key == null) == (door.Plate == null))
-                    throw new LevelFormatException($"{where}: needs either \"key\" or \"plate\" (one of them)");
+                int ways = (door.Key != null ? 1 : 0) + (door.Plate != null ? 1 : 0) + (door.Timed ? 1 : 0);
+                if (ways != 1)
+                    throw new LevelFormatException($"{where}: needs one of \"key\", \"plate\" or \"every\" (exactly one)");
+                if (door.Every < 0f || door.Offset < 0f)
+                    throw new LevelFormatException($"{where}: every and offset must be 0 or more");
+                if (door.Timed && (door.OpenSeconds < 1f || door.OpenSeconds >= door.Every))
+                    throw new LevelFormatException($"{where}: \"open\" must be at least 1 and shorter than \"every\"");
                 if (door.Key != null && !level.Keys.Exists(k => k.Id == door.Key))
                     throw new LevelFormatException($"{where}: no key with id \"{door.Key}\"");
                 if (door.Plate != null && !level.Plates.Exists(p => p.Id == door.Plate))
                     throw new LevelFormatException($"{where}: no plate with id \"{door.Plate}\"");
                 level.Doors.Add(door);
+            }
+        }
+
+        private static void ParseSources(Dictionary<string, object> obj, LevelData level, string id)
+        {
+            var sources = OptionalList(obj, "sources", id);
+            for (int i = 0; i < sources.Count; i++)
+            {
+                string where = $"{id}: source {i + 1}";
+                var s = sources[i] as Dictionary<string, object> ?? throw new LevelFormatException($"{where} must be {{ ... }}");
+                string soundName = Text(s, "sound", where) ?? "drip";
+                if (soundName.Length == 0 || char.IsDigit(soundName[0]) || !Enum.TryParse(soundName, ignoreCase: true, out SourceSound sound) || !Enum.IsDefined(typeof(SourceSound), sound))
+                    throw new LevelFormatException($"{where}: unknown sound \"{soundName}\" (use drip, bell, tick or hum)");
+                var source = new LevelSource
+                {
+                    Position = Point(Required(s, "at", where), $"{where}: at"),
+                    Sound = sound,
+                    Every = Number(s, "every", where, required: false, fallback: 3f),
+                    Offset = Number(s, "offset", where, required: false, fallback: 0f),
+                };
+                // Waves from one source must not pile up on each other (a
+                // wave lives 1.5 s; the reveal memory has 8 slots).
+                if (source.Every < 2f) throw new LevelFormatException($"{where}: every must be 2 seconds or more");
+                if (source.Offset < 0f) throw new LevelFormatException($"{where}: offset must be 0 or more");
+                level.Sources.Add(source);
             }
         }
 

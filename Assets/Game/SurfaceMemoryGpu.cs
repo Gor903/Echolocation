@@ -12,18 +12,22 @@ namespace EchoLocation.Game
     // mesh. No LateUpdate: a mesh is only ever rebuilt by Press() itself.
     public class SurfaceMemoryGpu : MonoBehaviour
     {
-        private const int RingSlotCount = 4;
+        // 8 since sound sources (17 Dec): they press too, so the player's
+        // own reveal needs room to live out its hold+fade.
+        private const int RingSlotCount = 8;
+        public const int RingSlots = RingSlotCount;
+        public const int TrailSlotIndex = RingSlotCount;
         private const int TrailSlot = RingSlotCount;
         // Red no-echo walls: built once in Initialize. The wave never lights
         // them; only a press made close to one does (_NearPress).
-        private const int NearPressCount = 4;
+        private const int NearPressCount = 8; // = _NearPress[8] in SurfaceReveal.shader
         private const int NoEchoSlot = TrailSlot + 1;
 
         public TuningAsset tuning;
         public RoomBuilder room;
 
         // Assigned by SceneBuilder (D8: a real asset, not Shader.Find at
-        // runtime) - slots 0..3 use revealMaterial, slot 4 (the trail) uses
+        // runtime) - slots 0..7 use revealMaterial, slot 8 (the trail) uses
         // trailMaterial. Both share the same shader, distinguished only by
         // the _TrailMode material property.
         public Material revealMaterial;
@@ -197,8 +201,8 @@ namespace EchoLocation.Game
             mesh.bounds = bounds;
         }
 
-        // Test/introspection accessor: slots 0..3 are the reveal ring,
-        // slot 4 is the trail.
+        // Test/introspection accessor: slots 0..7 are the reveal ring,
+        // slot 8 is the trail.
         public Mesh SlotMesh(int slot) => _meshes[slot];
 
         // Pushes this frame's shader globals only - no mesh is touched, so

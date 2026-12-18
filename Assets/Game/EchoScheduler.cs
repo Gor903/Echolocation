@@ -57,11 +57,22 @@ namespace EchoLocation.Game
         public void Awake()
         {
             waveSystem.OnVoiceEmitted += OnVoiceEmitted;
+            waveSystem.OnSourceEmitted += OnSourceEmitted;
         }
 
         public void OnDestroy()
         {
             waveSystem.OnVoiceEmitted -= OnVoiceEmitted;
+            waveSystem.OnSourceEmitted -= OnSourceEmitted;
+        }
+
+        // A sound source's wave: lights walls (gated on the player's sight
+        // like any reveal) but queues no echo clicks.
+        private void OnSourceEmitted(Vector2 origin, IReadOnlyList<VisibleInterval> intervals)
+        {
+            surfaceMemoryGpu.Press(origin, ClockDriver.EchoClock.Now, intervals);
+            foreach (var chunk in surfaceMemoryGpu.LastPressChunks)
+                if (chunk.Recorded) _revealChunks.Add(chunk);
         }
 
         // intervals: the press origin's own visibility, computed once by WaveSystem.

@@ -55,7 +55,7 @@ namespace EchoLocation.Game
             if (level != null)
             {
                 Level = gameObject.AddComponent<LevelRunner>();
-                Level.Init(level, room, player, pauseOverlay, room.tuning);
+                Level.Init(level, room, player, pauseOverlay, room.tuning, waveSystem);
             }
 
             player.OnVoice += () =>

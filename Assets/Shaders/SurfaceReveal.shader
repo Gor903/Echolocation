@@ -47,7 +47,7 @@ Shader "EchoLocation/SurfaceReveal"
             float _TrailFadeSeconds;
             // No-echo (red) walls: lit only by a press made close to them.
             // Last 4 presses: xy = press point, z = press time.
-            float4 _NearPress[4];
+            float4 _NearPress[8];
             float _NearFull;
             float _NearRadius;
 
@@ -96,7 +96,7 @@ Shader "EchoLocation/SurfaceReveal"
                 if (i.nearFlag > 0.5)
                 {
                     float best = 0;
-                    for (int k = 0; k < 4; k++)
+                    for (int k = 0; k < 8; k++)
                     {
                         float pd = distance(i.wallPos, _NearPress[k].xy);
                         float closeness = 1 - saturate((pd - _NearFull) / max(_NearRadius - _NearFull, 0.001));

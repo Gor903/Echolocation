@@ -1,11 +1,11 @@
-// Level 5: the hotel corridor, the original test layout, now as a world
+// Level 22: the hotel corridor, the original test layout, now as a world
 // file. A long corridor with six side rooms. Each room's far wall echoes
 // at a different strength (1, 0.8, 0.6, 0.4, 0.2, and one silent red
 // wall). The exit is in the far top room, the one with the red wall.
 {
   "format": 1,
   "name": "The hotel",
-  "hint": "The exit is in one of the rooms. Some walls echo less than others",
+  "hint": "Some walls echo less than others, and one is red",
 
   "room": [
     [-3, -1.25],
