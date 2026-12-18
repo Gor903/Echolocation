@@ -91,6 +91,11 @@ tests() {
     rm -f "$RESULTS_DIR/$lower.xml"
     unity "tests-$lower" -runTests -testPlatform "$platform" "${filter[@]}" -testResults "$RESULTS_DIR/$lower.xml"
     summarise "$platform" "$RESULTS_DIR/$lower.xml" || status=1
+    # A crash leaves no results file: show where the editor log stopped.
+    if [ ! -f "$RESULTS_DIR/$lower.xml" ]; then
+      echo "  --- last lines of the $platform editor log ---"
+      grep -vE "^\s*$" "$LOG_DIR/tests-$lower.log" 2>/dev/null | tail -80 | sed 's/^/  | /' || true
+    fi
     # Per-scene numbers the leak/perf tests log (LevelChangeLeakTests).
     grep -h "^\[perf\]" "$LOG_DIR/tests-$lower.log" 2>/dev/null | head -100 || true
   done
