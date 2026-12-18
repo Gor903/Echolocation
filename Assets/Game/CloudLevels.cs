@@ -27,7 +27,23 @@ namespace EchoLocation.Game
 
         // Tests and the editor can point somewhere else (a file:// folder works).
         public static string BaseUrlOverride;
-        public static string BaseUrl => BaseUrlOverride ?? DefaultBaseUrl;
+
+        // In the Unity editor the game reads the project's own cloud/levels
+        // folder, so new levels can be tried before they are merged and
+        // published. Built games always use DefaultBaseUrl.
+        public static string BaseUrl
+        {
+            get
+            {
+                if (BaseUrlOverride != null) return BaseUrlOverride;
+#if UNITY_EDITOR
+                string local = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "cloud", "levels"));
+                return new Uri(local + Path.DirectorySeparatorChar).AbsoluteUri;
+#else
+                return DefaultBaseUrl;
+#endif
+            }
+        }
 
         // Tuning.asset playerRadius, as in LevelFileTests.
         private const float PlayerRadius = 0.3f;
@@ -115,7 +131,7 @@ namespace EchoLocation.Game
             {
                 if (!ok)
                 {
-                    finish(Outcome.Offline, 0);
+                    finish(text == NotFound ? Outcome.Broken : Outcome.Offline, 0);
                     return;
                 }
                 List<CloudPack> remote;
@@ -204,10 +220,15 @@ namespace EchoLocation.Game
             {
                 if (!ok)
                 {
-                    done(false);
-                    return;
+                    // A missing file fails the checks; no connection stops.
+                    if (text != NotFound)
+                    {
+                        done(false);
+                        return;
+                    }
+                    text = null;
                 }
-                files[id] = text;
+                if (text != null) files[id] = text;
                 FetchLevels(pack, i + 1, files, done);
             });
         }
@@ -250,6 +271,9 @@ namespace EchoLocation.Game
             LevelSession.Refresh();
         }
 
+        // Passed as the text of a failed Get when the server answered.
+        private const string NotFound = "\u0000notfound";
+
         private static void Get(string file, Action<bool, string> done)
         {
             string url = BaseUrl + file;
@@ -261,10 +285,13 @@ namespace EchoLocation.Game
             request.SendWebRequest().completed += _ =>
             {
                 bool ok = request.result == UnityWebRequest.Result.Success;
+                // Reached the server, but it said no (404...): not a
+                // connection problem, so don't ask the player to connect.
+                bool reached = request.result == UnityWebRequest.Result.ProtocolError;
                 string text = ok ? request.downloadHandler.text : null;
-                if (!ok) Debug.LogWarning($"Cloud levels: {file}: {request.error}");
+                if (!ok) Debug.LogWarning($"Cloud levels: {url}: {request.error}");
                 request.Dispose();
-                done(ok, text);
+                done(ok, ok ? text : reached ? NotFound : null);
             };
         }
     }
