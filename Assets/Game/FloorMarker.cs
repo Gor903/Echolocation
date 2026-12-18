@@ -163,7 +163,10 @@ namespace EchoLocation.Game
             _nextPing = Time.time + BeaconSeconds;
             _pingAt = Time.time;
             BeaconPings++;
-            if (_listener == null) return;
+            // CI runs the editor with no audio device; a twinkle every 2.5 s
+            // in every Gameplay test crashed it there (18 Dec). Count the
+            // ping, skip the sound.
+            if (_listener == null || Application.isBatchMode) return;
             Vector2 from = _listener.position;
             Vector2 to = _center.ToUnity();
             float d = Vector2.Distance(from, to);

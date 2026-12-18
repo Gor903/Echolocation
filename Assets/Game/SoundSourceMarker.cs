@@ -69,7 +69,8 @@ namespace EchoLocation.Game
         {
             Plays++;
             if (flash) _flashAt = Time.time;
-            if (_listener == null) return;
+            // No sound in batch mode (CI has no audio device): see FloorMarker.
+            if (_listener == null || Application.isBatchMode) return;
             Vector2 from = _listener.position;
             Vector2 to = _center.ToUnity();
             float d = Vector2.Distance(from, to);
