@@ -40,7 +40,9 @@ that from where the player sends a wave never lights.
   // within the wave's reach); then it lights, chimes, holds and fades
   // like a wall. Its light beats like a heart (Core.HeartBeat); only the
   // light pulses, not the size. From the start it gives a soft twinkle
-  // every 2.5 s (louder when near, panned, muffled behind walls).
+  // every 2.5 s (louder when near, panned, muffled behind walls), and
+  // with each twinkle a small warm light shows beside the player on the
+  // exit's side for a moment (dimmer when the exit is behind walls).
   // Walking onto it finishes the level. "exit": [x, y] also works (size 0.8).
   "exit": { "at": [1.75, 4], "size": 0.8 },
 

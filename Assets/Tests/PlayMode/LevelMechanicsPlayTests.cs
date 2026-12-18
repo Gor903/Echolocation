@@ -139,6 +139,27 @@ namespace EchoLocation.Tests
             Assert.AreEqual(0f, exit.Brightness, "a twinkle alone doesn't show the exit");
         }
 
+        // Gor, 18 Dec: each twinkle shows a small light beside the player,
+        // on the exit's side.
+        [UnityTest]
+        public IEnumerator ExitTwinkle_ShowsAHintLight_BesideThePlayer_TowardsTheExit()
+        {
+            yield return Load("01-first-echo");
+            var exit = _boot.Level.Exit;
+            Assert.AreEqual(0f, exit.HintBrightness);
+            float until = Time.time + 1.5f;
+            while (Time.time < until && exit.BeaconPings == 0) yield return null;
+            yield return new WaitForSeconds(0.2f);
+            Assert.Greater(exit.HintBrightness, 0.5f, "the exit is in sight: a bright hint");
+            Vector2 player = _player.transform.position;
+            Vector2 toExit = (exit.transform.position - _player.transform.position).normalized;
+            Vector2 offset = exit.HintPosition - player;
+            Assert.AreEqual(FloorMarker.HintDistance, offset.magnitude, 0.02f);
+            Assert.Greater(Vector2.Dot(offset.normalized, toExit), 0.99f, "the hint sits on the exit's side");
+            yield return new WaitForSeconds(FloorMarker.HintSeconds);
+            Assert.AreEqual(0f, exit.HintBrightness, "and fades away");
+        }
+
         // Gor, 18 Dec: a source's light shows only when its wave reaches
         // the player. In 31-dripping-tap the drip sits beyond two walls.
         [UnityTest]
