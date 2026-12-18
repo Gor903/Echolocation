@@ -128,7 +128,7 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator Exit_IsAPulsingStar_ThatTwinkles()
+        public IEnumerator Exit_Twinkles_FromTheStart()
         {
             yield return Load("01-first-echo");
             var exit = _boot.Level.Exit;
@@ -136,6 +136,29 @@ namespace EchoLocation.Tests
             float until = Time.time + 1.5f;
             while (Time.time < until && exit.BeaconPings == 0) yield return null;
             Assert.AreEqual(1, exit.BeaconPings, "the exit gives its first twinkle 1 s in");
+            Assert.AreEqual(0f, exit.Brightness, "a twinkle alone doesn't show the exit");
+        }
+
+        // Gor, 18 Dec: a source's light shows only when its wave reaches
+        // the player. In 31-dripping-tap the drip sits beyond two walls.
+        [UnityTest]
+        public IEnumerator SourceLight_Shows_OnlyWhenItsWaveReachesThePlayerInSight()
+        {
+            yield return Load("31-dripping-tap");
+            var marker = Object.FindFirstObjectByType<SoundSourceMarker>();
+            Assert.IsNotNull(marker);
+            float until = Time.time + 3f;
+            while (Time.time < until && marker.Plays == 0) yield return null;
+            Assert.AreEqual(1, marker.Plays);
+            yield return new WaitForSeconds(2.5f); // the sound reaches the spawn ~2 s after the drip
+            Assert.AreEqual(0, marker.Flashes, "the drip is out of sight of the spawn: no light");
+
+            // Stand next to it and wait for the next drip (every 3 s).
+            var drip = _boot.Level.Level.Sources[0].Position.ToUnity();
+            DebugSeams.ForcePlayerAt(_player, drip + new Vector2(-1f, -0.5f));
+            until = Time.time + 4f;
+            while (Time.time < until && marker.Flashes == 0) yield return null;
+            Assert.AreEqual(1, marker.Flashes, "in sight and close: the light flashes");
         }
     }
 }

@@ -81,7 +81,7 @@ namespace EchoLocation.Game
             _exit = FloorMarker.CreateGoal(room.transform, level.Exit.Center, level.Exit.Size, tuning, room, listener);
             for (int i = 0; i < level.Sources.Count; i++)
                 _sourceMarkers.Add(SoundSourceMarker.Create($"Source_{i + 1}_{level.Sources[i].Sound}", room.transform,
-                    level.Sources[i].Position, level.Sources[i].Sound, room, listener));
+                    level.Sources[i].Position, level.Sources[i].Sound, room, tuning, listener));
             _sourceCounts = new int[level.Sources.Count];
             _doorBells = new SoundSourceMarker[level.Doors.Count];
             _doorTicks = new int[level.Doors.Count];
@@ -89,7 +89,7 @@ namespace EchoLocation.Game
             {
                 if (!level.Doors[d].Timed) continue;
                 _doorBells[d] = SoundSourceMarker.Create($"DoorBell_{d + 1}", room.transform, Centroid(level.Doors[d].Points),
-                    SourceSound.Bell, room, listener);
+                    SourceSound.Bell, room, tuning, listener);
                 _doorTicks[d] = -1;
             }
             for (int i = 0; i < level.Keys.Count; i++)

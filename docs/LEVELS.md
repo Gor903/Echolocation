@@ -35,12 +35,13 @@ that from where the player sends a wave never lights.
 
   "spawn": [-3, 0],
 
-  // Win point: a square on the floor, drawn as a warm four-pointed star.
-  // Dark until a wave reaches it with a clear line, then it glows and
-  // chimes; once found it keeps pulsing faintly. From the start it gives
-  // a soft twinkle every 2.5 s (louder when near, panned left/right,
-  // muffled behind walls) so it can be followed by ear. Walking onto it
-  // finishes the level. "exit": [x, y] also works (size 0.8).
+  // Win point: a warm square on the floor. Dark until a wave reaches it
+  // with a clear line AND its echo gets back to the player (in sight,
+  // within the wave's reach); then it lights, chimes, holds and fades
+  // like a wall. Its light beats like a heart (Core.HeartBeat); only the
+  // light pulses, not the size. From the start it gives a soft twinkle
+  // every 2.5 s (louder when near, panned, muffled behind walls).
+  // Walking onto it finishes the level. "exit": [x, y] also works (size 0.8).
   "exit": { "at": [1.75, 4], "size": 0.8 },
 
   // Optional. Solid things inside the room.
@@ -80,7 +81,9 @@ that from where the player sends a wave never lights.
   // "every" seconds, min 2, default 3; the first one "offset" seconds in).
   // Each sound sends out a wave from where it is: it lights walls (as
   // seen by the player), the exit, keys and plates, and shows red walls
-  // within ~1.2 m - for free, it doesn't count as a wave.
+  // within ~1.2 m - for free, it doesn't count as a wave. The sound is
+  // heard, and its small light flashes, when the wave reaches the player;
+  // the light only if the player can see the source and it is in reach.
   // "sound": "drip" (default, blue), "bell" (gold), "tick" (white) or
   // "hum" (violet).
   "sources": [{ "at": [4.2, 2.4], "sound": "drip", "every": 3, "offset": 1 }],

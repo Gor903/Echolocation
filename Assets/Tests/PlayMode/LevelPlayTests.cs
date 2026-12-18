@@ -51,7 +51,7 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator AWaveFromTheSpawn_LightsTheExit_WhenItArrives()
+        public IEnumerator AWaveFromTheSpawn_LightsTheExit_WhenItsEchoIsBack()
         {
             var exit = _boot.Level.Exit;
             Assert.AreEqual(0f, exit.Brightness, "the exit is dark before any wave");
@@ -60,7 +60,12 @@ namespace EchoLocation.Tests
             yield return null;
             Assert.IsFalse(exit.EverRevealed, "the wave hasn't reached the exit 6 m away yet");
 
+            // Gor, 18 Dec: the exit shows only once its echo is back.
             DebugSeams.AdvanceClock(6f / _room.tuning.waveSpeed + 0.05f);
+            yield return null;
+            Assert.IsFalse(exit.EverRevealed, "the wave has hit the exit, but its echo isn't back yet");
+
+            DebugSeams.AdvanceClock(6f / _room.tuning.waveSpeed);
             yield return null;
             Assert.IsTrue(exit.EverRevealed);
             Assert.Greater(exit.Brightness, 0.9f);
