@@ -98,7 +98,7 @@ tests() {
       grep -vE "^\s*$" "$LOG_DIR/tests-$lower.log" 2>/dev/null | tail -120 | sed 's/^/  | /' || true
     fi
     # Per-scene numbers the leak/perf tests log (LevelChangeLeakTests).
-    grep -h "^\[perf\]" "$LOG_DIR/tests-$lower.log" 2>/dev/null | head -100 || true
+    grep -h "^\[perf\]" "$LOG_DIR/tests-$lower.log" 2>/dev/null | head -400 || true
   done
   return "$status"
 }
