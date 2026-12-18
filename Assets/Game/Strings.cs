@@ -35,6 +35,9 @@ namespace EchoLocation.Game
         LevelChoice,
         ThreeStarsAt,
         StarTotal,
+        ChooseLevel,
+        Back,
+        LevelTileNumber,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -82,6 +85,11 @@ namespace EchoLocation.Game
             { StringKey.ThreeStarsAt, "3 stars at {0:00}" },
             // {0} stars earned, {1} stars possible.
             { StringKey.StarTotal, "{0} / {1}" },
+            // Level select screen title and its back button.
+            { StringKey.ChooseLevel, "Choose level" },
+            { StringKey.Back, "Back" },
+            // Level select tile: {0} level number.
+            { StringKey.LevelTileNumber, "{0:00}" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()
