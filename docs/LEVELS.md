@@ -143,7 +143,7 @@ packs honest (no red before 21, no sounds before 31, and so on).
 | 18 | `18-plate-then-key` | Plate, then key |
 | 19 | `19-quick-key` | Quick key |
 | 20 | `20-locked-hotel` | Locked hotel |
-| | **21-30: red walls** (harmless in 21-22, deadly from 23) | |
+| | **21-30: red walls** (deadly in all of them) | |
 | 21 | `21-red-walls` | Red walls |
 | 22 | `22-hotel` | The hotel |
 | 23 | `23-deadly-red` | Deadly red |
@@ -179,10 +179,13 @@ needed. If the repo ever goes private, move the folder to another https host
 
 How a player gets them:
 
-1. They reach the last level they have (level 40 at first).
-2. On its LEVEL COMPLETE panel, NEXT LEVEL becomes MORE LEVELS; the level
-   select also shows MORE LEVELS (top right). Tapping it downloads the next
-   pack only (41-80 after 40, 81-120 after 80) and plays its first level.
+1. MORE LEVELS is always in the level select (top right), and replaces
+   NEXT LEVEL on the last level's LEVEL COMPLETE panel (Gor, 18 Dec: no need
+   to reach level 40 first).
+2. Tapping it downloads every pack the phone doesn't have yet. From the
+   level select it opens the page of the first new level; from the complete
+   panel it plays it. New levels stay locked until the ones before are
+   passed, as usual.
 3. The files are kept on the phone (`persistentDataPath/cloud-levels`), so
    they play offline and keep their stars. Locking works as before.
 

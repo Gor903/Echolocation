@@ -46,21 +46,20 @@ namespace EchoLocation.Tests
         }
 
         [Test]
-        public void NextPack_OnlyWhenTheEndIsReached_AndOneAtATime()
+        public void MoreLevels_FetchesEveryNewPack_InOrder()
         {
             var remote = new List<CloudPack> { Pack("a", 1, "41"), Pack("b", 1, "81") };
             var none = new List<CloudPack>();
 
-            Assert.IsEmpty(CloudPlan.ToFetch(remote, none, reachedEnd: false, out _), "not at level 40 yet");
+            Assert.IsEmpty(CloudPlan.ToFetch(remote, none, fetchNew: false, out _), "only updates without fetchNew");
 
-            var first = CloudPlan.ToFetch(remote, none, reachedEnd: true, out _);
-            Assert.AreEqual(1, first.Count, "41-80 only, not 81-120 too");
-            Assert.AreEqual("a", first[0].Id);
+            var all = CloudPlan.ToFetch(remote, none, fetchNew: true, out _);
+            CollectionAssert.AreEqual(new[] { "a", "b" }, all.ConvertAll(p => p.Id), "41-80 and 81-120 at once");
 
-            var second = CloudPlan.ToFetch(remote, new List<CloudPack> { Pack("a", 1, "41") }, reachedEnd: true, out _);
-            Assert.AreEqual("b", second[0].Id, "after 80: 81-120");
+            var rest = CloudPlan.ToFetch(remote, new List<CloudPack> { Pack("a", 1, "41") }, fetchNew: true, out _);
+            CollectionAssert.AreEqual(new[] { "b" }, rest.ConvertAll(p => p.Id));
 
-            Assert.IsEmpty(CloudPlan.ToFetch(remote, remote, reachedEnd: true, out bool needsUpdate));
+            Assert.IsEmpty(CloudPlan.ToFetch(remote, remote, fetchNew: true, out bool needsUpdate));
             Assert.IsFalse(needsUpdate);
         }
 
@@ -68,7 +67,7 @@ namespace EchoLocation.Tests
         public void NewerVersionOfAnOwnedPack_IsFetched_EvenBeforeTheEnd()
         {
             var remote = new List<CloudPack> { Pack("a", 2, "41", "42") };
-            var fetch = CloudPlan.ToFetch(remote, new List<CloudPack> { Pack("a", 1, "41") }, reachedEnd: false, out _);
+            var fetch = CloudPlan.ToFetch(remote, new List<CloudPack> { Pack("a", 1, "41") }, fetchNew: false, out _);
             Assert.AreEqual(1, fetch.Count);
             Assert.AreEqual(2, fetch[0].Version);
         }
@@ -78,7 +77,9 @@ namespace EchoLocation.Tests
         {
             var pack = Pack("a", 1, "41");
             pack.Format = LevelData.FormatVersion + 1;
-            Assert.IsEmpty(CloudPlan.ToFetch(new List<CloudPack> { pack }, new List<CloudPack>(), true, out bool needsUpdate));
+            var later = Pack("b", 1, "81");
+            Assert.IsEmpty(CloudPlan.ToFetch(new List<CloudPack> { pack, later }, new List<CloudPack>(), true, out bool needsUpdate),
+                "nor the packs after it, which would leave a gap");
             Assert.IsTrue(needsUpdate);
         }
 

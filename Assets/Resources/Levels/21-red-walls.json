@@ -1,9 +1,10 @@
 // Level 21: a U-shaped corridor. Its far right wall is silent: it never
 // echoes, and only shows red when you send a wave right next to it.
+// Touching red kills (Gor, 18 Dec: red hurts from the first red level).
 {
   "format": 1,
   "name": "Red walls",
-  "hint": "Red walls swallow sound. Send a wave close to them to see them",
+  "hint": "Red walls swallow sound and kill. Send a wave close to see them",
 
   "room": [
     [-5, -3],
@@ -23,5 +24,6 @@
     { "kind": "chair", "at": [-1, 1.9] }
   ],
 
+  "redKills": true,
   "stars": { "three": 4, "two": 7 }
 }

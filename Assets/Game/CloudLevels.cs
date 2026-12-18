@@ -10,8 +10,8 @@ namespace EchoLocation.Game
     // Level packs downloaded after install (Gor, 18 Dec). The game ships
     // levels 1-40; the next packs (41-80, 81-120, ...) live as plain JSON
     // world files in the repo's cloud/levels folder and are fetched over
-    // https when the player taps MORE LEVELS after reaching the last level
-    // they have. Downloaded packs are kept on the phone, so they play
+    // https when the player taps MORE LEVELS (any time; Gor, 18 Dec).
+    // Downloaded packs are kept on the phone, so they play
     // offline, and they keep their stars like shipped levels.
     //
     // Only data is downloaded: a pack can use anything this build already
@@ -107,12 +107,11 @@ namespace EchoLocation.Game
             }
         }
 
-        // Checks the server and downloads what this player should have now:
-        // newer versions of packs they own, and the next pack when
-        // `reachedEnd` (they have reached the last level they have).
+        // Checks the server and downloads newer versions of packs the player
+        // owns and, with `fetchNew`, every pack they don't have yet.
         // `done` runs on the main thread with the outcome and the number of
         // levels added to the end of the list.
-        public static void Fetch(bool reachedEnd, Action<Outcome, int> done)
+        public static void Fetch(bool fetchNew, Action<Outcome, int> done)
         {
             if (Busy)
             {
@@ -145,7 +144,7 @@ namespace EchoLocation.Game
                     finish(Outcome.Broken, 0);
                     return;
                 }
-                var queue = CloudPlan.ToFetch(remote, _installedCopy(), reachedEnd, out bool needsUpdate);
+                var queue = CloudPlan.ToFetch(remote, _installedCopy(), fetchNew, out bool needsUpdate);
                 if (queue.Count == 0)
                 {
                     finish(needsUpdate ? Outcome.NeedsUpdate : Outcome.NothingNew, 0);

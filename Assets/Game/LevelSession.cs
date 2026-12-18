@@ -52,9 +52,6 @@ namespace EchoLocation.Game
             NameCache.Clear();
         }
 
-        // The player has reached the last level they have (it is open or
-        // passed), so the next pack may be downloaded.
-        public static bool ReachedEnd => Count > 0 && StateOf(Count - 1) != LevelState.Locked;
 
         public static int Count => Order.Count;
 

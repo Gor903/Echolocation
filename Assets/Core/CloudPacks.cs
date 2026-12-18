@@ -111,15 +111,15 @@ namespace EchoLocation.Core
     {
         // Packs to fetch now, in index order:
         //  - packs already on the phone whose version went up;
-        //  - the next new pack, but only when the player has reached the
-        //    last level they have (Gor, 18 Dec: reach level 40, then get
-        //    41-80; reach 80, then get 81-120), and only one at a time.
-        // Packs that need a newer world format are skipped (NeedsUpdate).
-        public static List<CloudPack> ToFetch(IList<CloudPack> remote, IList<CloudPack> installed, bool reachedEnd, out bool needsUpdate)
+        //  - with `fetchNew`, every pack not on the phone yet (Gor, 18 Dec:
+        //    MORE LEVELS works any time, not only after level 40).
+        // A pack that needs a newer world format is skipped (NeedsUpdate),
+        // and so are the new packs after it (they would follow a gap).
+        public static List<CloudPack> ToFetch(IList<CloudPack> remote, IList<CloudPack> installed, bool fetchNew, out bool needsUpdate)
         {
             needsUpdate = false;
             var result = new List<CloudPack>();
-            bool allBeforeInstalled = true;
+            bool gap = false;
             foreach (var pack in remote)
             {
                 var have = Find(installed, pack.Id);
@@ -133,12 +133,13 @@ namespace EchoLocation.Core
                     }
                     continue;
                 }
-                if (allBeforeInstalled && reachedEnd)
+                if (!fetchNew || gap) continue;
+                if (readable) result.Add(pack);
+                else
                 {
-                    if (readable) result.Add(pack);
-                    else needsUpdate = true;
+                    needsUpdate = true;
+                    gap = true;
                 }
-                allBeforeInstalled = false;
             }
             return result;
         }

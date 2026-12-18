@@ -11,9 +11,8 @@ namespace EchoLocation.Game
     //  - locked levels: dim frame, dim number and a padlock; not tappable.
     // Tapping a passed or open level plays it at once.
     // Forty levels to a page; < and > at the sides turn pages once packs
-    // were downloaded. MORE LEVELS (top right) shows once the player has
-    // reached the last level they have, and downloads the next pack
-    // (CloudLevels).
+    // were downloaded. MORE LEVELS (top right, always there) downloads any
+    // new packs (CloudLevels).
     //
     // Built at runtime over the start menu (no scene of its own); BACK
     // closes it again.
@@ -87,12 +86,9 @@ namespace EchoLocation.Game
             SonarStyle.StyleButton(nextButton, SonarStyle.Kind.Plain, Strings.Get(StringKey.PageNext), 90f, new Vector2(ArrowX, arrowY));
             nextButton.onClick.AddListener(() => ShowPage(Page + 1));
 
-            if (LevelSession.ReachedEnd)
-            {
-                moreButton = Clone(template, rect, "MoreLevels");
-                SonarStyle.StyleButton(moreButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.MoreLevels), 400f, new Vector2(700f, 345f));
-                moreButton.onClick.AddListener(LoadMore);
-            }
+            moreButton = Clone(template, rect, "MoreLevels");
+            SonarStyle.StyleButton(moreButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.MoreLevels), 400f, new Vector2(700f, 345f));
+            moreButton.onClick.AddListener(LoadMore);
         }
 
         public void ShowPage(int page)
@@ -122,7 +118,7 @@ namespace EchoLocation.Game
             }
             SetMoreLabel(StringKey.LoadingLevels);
             int firstNew = LevelSession.Count;
-            CloudLevels.Fetch(LevelSession.ReachedEnd, (outcome, added) =>
+            CloudLevels.Fetch(true, (outcome, added) =>
             {
                 if (this == null) return; // closed while loading
                 if (outcome == CloudLevels.Outcome.Added)

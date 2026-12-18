@@ -141,7 +141,7 @@ namespace EchoLocation.Tests
 
         // Gor's plan (18 Dec): 40 levels in four packs of ten. 1-10 only
         // walls and furniture, no red; 11-20 plates/keys/doors, no red;
-        // 21-30 red walls (deadly from 23); 31-40 sound sources and clock
+        // 21-30 red walls (deadly in every one, Gor 18 Dec); 31-40 sound sources and clock
         // doors.
         [Test]
         public void FortyLevels_InFourPacks()
@@ -169,7 +169,7 @@ namespace EchoLocation.Tests
                     case 2:
                         Assert.IsTrue(hasRed, $"{id}: pack 3 levels have red");
                         Assert.IsFalse(hasSound, id);
-                        Assert.AreEqual(i >= 22, level.RedKills, $"{id}: red kills from level 23 on");
+                        Assert.IsTrue(level.RedKills, $"{id}: red kills in every red level");
                         break;
                     default:
                         Assert.IsTrue(hasSound, $"{id}: pack 4 levels have sounds on a beat");

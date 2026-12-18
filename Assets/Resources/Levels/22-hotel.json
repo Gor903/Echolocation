@@ -2,6 +2,7 @@
 // file. A long corridor with six side rooms. Each room's far wall echoes
 // at a different strength (1, 0.8, 0.6, 0.4, 0.2, and one silent red
 // wall). The exit is in the far top room, the one with the red wall.
+// Touching red kills.
 {
   "format": 1,
   "name": "The hotel",
@@ -74,5 +75,6 @@
     { "kind": "shelf", "at": [-0.614, -2.709] }
   ],
 
+  "redKills": true,
   "stars": { "three": 4, "two": 7 }
 }
