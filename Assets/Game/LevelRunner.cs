@@ -477,9 +477,17 @@ namespace EchoLocation.Game
             if (_pause == null || _pause.resumeButton == null) return;
             const float y = -190f;
             var next = CloneButton(_pause.resumeButton, rect);
-            SonarStyle.StyleButton(next, SonarStyle.Kind.Primary, Strings.Get(last ? StringKey.PlayAgain : StringKey.NextLevel), 455f, new Vector2(-282f, y));
+            // After the last level the player has: MORE LEVELS downloads the
+            // next pack (CloudLevels) and plays its first level.
+            bool offerMore = last && LevelSession.ForcedLevelId == null;
+            SonarStyle.StyleButton(next, SonarStyle.Kind.Primary, Strings.Get(offerMore ? StringKey.MoreLevels : StringKey.NextLevel), 455f, new Vector2(-282f, y));
             next.onClick.AddListener(() =>
             {
+                if (offerMore)
+                {
+                    LoadMoreLevels(next);
+                    return;
+                }
                 if (LevelSession.ForcedLevelId == null) LevelSession.CurrentIndex = last ? 0 : LevelSession.CurrentIndex + 1;
                 Reload();
             });
@@ -489,6 +497,28 @@ namespace EchoLocation.Game
             var menu = CloneButton(_pause.resumeButton, rect);
             SonarStyle.StyleButton(menu, SonarStyle.Kind.Plain, Strings.Get(StringKey.Menu), 200f, new Vector2(410f, y));
             menu.onClick.AddListener(ToMenu);
+        }
+
+        private static void LoadMoreLevels(Button button)
+        {
+            if (CloudLevels.Busy) return;
+            var label = button.GetComponentInChildren<Text>(true);
+            if (label != null) label.text = SonarStyle.Caps(Strings.Get(StringKey.LoadingLevels));
+            int firstNew = LevelSession.Count;
+            CloudLevels.Fetch(true, (outcome, added) =>
+            {
+                // Left the panel while loading (MENU): the pack is still
+                // saved; just don't jump into it.
+                if (button == null) return;
+                if (outcome == CloudLevels.Outcome.Added)
+                {
+                    LevelSession.CurrentIndex = firstNew;
+                    Reload();
+                    return;
+                }
+                // Tapping again tries again.
+                if (label != null) label.text = SonarStyle.Caps(Strings.Get(LevelSelect.MessageFor(outcome)));
+            });
         }
 
         private static void ToMenu()

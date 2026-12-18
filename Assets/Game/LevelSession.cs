@@ -4,8 +4,8 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // The list of levels (Assets/Resources/Levels/levels.json), which one is
-    // being played, and the best stars won on each. The choice and the
+    // The list of levels (Assets/Resources/Levels/levels.json, then any
+    // packs downloaded later: CloudLevels), which one is being played, and the best stars won on each. The choice and the
     // stars are saved in PlayerPrefs.
     public static class LevelSession
     {
@@ -16,16 +16,45 @@ namespace EchoLocation.Game
         // choice. Cleared by the test.
         public static string ForcedLevelId;
 
+        private static List<string> _shipped;
         private static List<string> _order;
 
+        // Levels built into the game.
+        public static IReadOnlyList<string> ShippedOrder
+        {
+            get
+            {
+                if (_shipped == null) _shipped = ReadOrder();
+                return _shipped;
+            }
+        }
+
+        // Shipped levels, then downloaded packs in order.
         public static IReadOnlyList<string> Order
         {
             get
             {
-                if (_order == null) _order = ReadOrder();
+                if (_order == null)
+                {
+                    _order = new List<string>(ShippedOrder);
+                    var seen = new HashSet<string>(_order);
+                    foreach (var id in CloudLevels.InstalledLevelIds())
+                        if (seen.Add(id)) _order.Add(id);
+                }
                 return _order;
             }
         }
+
+        // Call after packs were downloaded.
+        public static void Refresh()
+        {
+            _order = null;
+            NameCache.Clear();
+        }
+
+        // The player has reached the last level they have (it is open or
+        // passed), so the next pack may be downloaded.
+        public static bool ReachedEnd => Count > 0 && StateOf(Count - 1) != LevelState.Locked;
 
         public static int Count => Order.Count;
 
@@ -46,8 +75,10 @@ namespace EchoLocation.Game
         public static LevelData Load(string id)
         {
             var asset = Resources.Load<TextAsset>("Levels/" + id);
-            if (asset == null) throw new LevelFormatException($"{id}: no file Assets/Resources/Levels/{id}.json");
-            return LevelParser.Parse(asset.text, id);
+            if (asset != null) return LevelParser.Parse(asset.text, id);
+            string downloaded = CloudLevels.ReadLevel(id);
+            if (downloaded != null) return LevelParser.Parse(downloaded, id);
+            throw new LevelFormatException($"{id}: no file Assets/Resources/Levels/{id}.json and not downloaded");
         }
 
         public static LevelData LoadCurrent()

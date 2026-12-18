@@ -165,3 +165,34 @@ packs honest (no red before 21, no sounds before 31, and so on).
 | 38 | `38-red-rhythm` | Red rhythm |
 | 39 | `39-orchestra` | Orchestra |
 | 40 | `40-last-echo` | Last echo |
+
+## Downloaded level packs (41 and on)
+
+Levels after the shipped forty reach installed games without a store update
+(Gor, 18 Dec). They live in `cloud/levels/` in this repo: `index.json` lists
+the packs in order, and each level is a world file in the same format as
+above. Because the repo is public, the game reads them straight from
+`https://raw.githubusercontent.com/Gor903/Echolocation/main/cloud/levels/`
+(`CloudLevels.DefaultBaseUrl`). Merging to main publishes them; no build is
+needed. If the repo ever goes private, move the folder to another https host
+(GitHub Pages works) and change that one address.
+
+How a player gets them:
+
+1. They reach the last level they have (level 40 at first).
+2. On its LEVEL COMPLETE panel, NEXT LEVEL becomes MORE LEVELS; the level
+   select also shows MORE LEVELS (top right). Tapping it downloads the next
+   pack only (41-80 after 40, 81-120 after 80) and plays its first level.
+3. The files are kept on the phone (`persistentDataPath/cloud-levels`), so
+   they play offline and keep their stars. Locking works as before.
+
+The game checks every downloaded file (parse + `LevelCheck`) and skips the
+whole pack if any is broken, so a bad upload can't break the game. Packs can
+only use what the installed build knows; a pack whose `"format"` is newer
+than the game's shows "Update the game". A pack already on a phone is fetched
+again when its `"version"` goes up, so raise it after fixing a level or
+adding levels at the end. Never reorder or remove levels in a published
+pack: progress is by position. `CloudLevelFileTests` checks the folder on
+every push (names carry their level number: `41-...`).
+
+The level select shows forty levels a page, with `<` and `>` at the sides.

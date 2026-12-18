@@ -1,0 +1,28 @@
+// Level 42: the clock door again, with a red pillar guarding the far
+// room. Wait for the bell, go through, then step around the red.
+{
+  "format": 1,
+  "name": "Clock and red",
+  "hint": "Tick, tick, tick, bell. Then step around the red",
+
+  "room": [
+    [-6, -3], [0.9, -3], [0.9, -0.9], [1.1, -0.9],
+    [1.1, -3], [6, -3], [6, 3], [1.1, 3],
+    [1.1, 0.9], [0.9, 0.9], [0.9, 3], [-6, 3]
+  ],
+
+  "spawn": [-4.5, 0],
+  "exit": { "at": [4.5, -2], "size": 0.8 },
+
+  "objects": [
+    { "kind": "pillar", "at": [3.2, -0.6], "size": [0.8, 0.8], "type": "silent" },
+    { "kind": "table", "at": [-3, 1.8] }
+  ],
+
+  "doors": [
+    { "at": [1, 0], "size": [0.16, 1.84], "every": 7, "open": 3, "offset": 3 }
+  ],
+
+  "redKills": true,
+  "stars": { "three": 3, "two": 5 }
+}

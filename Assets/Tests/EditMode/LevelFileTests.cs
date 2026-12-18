@@ -185,7 +185,7 @@ namespace EchoLocation.Tests
             return false;
         }
 
-        private static bool ExitVisibleFrom(LevelData level, Vec2 from)
+        internal static bool ExitVisibleFrom(LevelData level, Vec2 from)
         {
             var sources = new List<SegmentSource> { new SegmentSource(level.Room, true, level.RoomReflectivity, 0) };
             foreach (var o in level.Objects) sources.Add(new SegmentSource(o.Points, false, null, (int)o.Kind));
