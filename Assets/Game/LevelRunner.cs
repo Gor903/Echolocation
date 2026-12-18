@@ -493,8 +493,7 @@ namespace EchoLocation.Game
 
         private static void ToMenu()
         {
-            Time.timeScale = 1f;
-            SceneManager.LoadScene("Start");
+            GameBootstrap.ShowMenu();
         }
 
         private static void Reload()

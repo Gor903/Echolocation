@@ -45,7 +45,7 @@ namespace EchoLocation.Tests
 
         private static IEnumerator PlayCurrentLevel(List<Sample> into, int waves)
         {
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null;
             var boot = Object.FindFirstObjectByType<GameBootstrap>();

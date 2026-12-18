@@ -32,6 +32,7 @@ namespace EchoLocation.EditorTools
         private struct Group
         {
             public string ScenePath;
+            public bool Menu;
             public Queue<Step> Steps;
         }
 
@@ -42,6 +43,7 @@ namespace EchoLocation.EditorTools
         private static PlayerController _player;
         private static WaveSystem _waveSystem;
         private static string _outDir;
+        private static bool _menu;
 
         public static void CIShotSet() => Run(outDir: ArtifactPaths.Dir("shots"));
 
@@ -72,8 +74,9 @@ namespace EchoLocation.EditorTools
             gameplaySteps.Enqueue(new Step { Name = "gameplay_5_memory_fade_5s", Apply = () => DebugSeams.AdvanceClock(3.8f) });
 
             _groups = new Queue<Group>();
-            _groups.Enqueue(new Group { ScenePath = "Assets/Scenes/Start.unity", Steps = startSteps });
-            _groups.Enqueue(new Group { ScenePath = "Assets/Scenes/Gameplay.unity", Steps = gameplaySteps });
+            // One scene: the start menu, then the same scene playing a level.
+            _groups.Enqueue(new Group { ScenePath = "Assets/Scenes/Game.unity", Menu = true, Steps = startSteps });
+            _groups.Enqueue(new Group { ScenePath = "Assets/Scenes/Game.unity", Menu = false, Steps = gameplaySteps });
 
             StartNextGroup();
         }
@@ -88,6 +91,7 @@ namespace EchoLocation.EditorTools
 
             var group = _groups.Dequeue();
             _steps = group.Steps;
+            _menu = group.Menu;
             _player = null;
             _waveSystem = null;
             _framesWaited = 0;
@@ -101,6 +105,15 @@ namespace EchoLocation.EditorTools
         private static void OnUpdate()
         {
             if (!EditorApplication.isPlaying) return;
+
+            // Entering Play mode always opens the menu (GameBootstrap resets
+            // OpenMenu on launch); a gameplay group starts a level first.
+            if (!_menu && GameBootstrap.OpenMenu)
+            {
+                GameBootstrap.Play();
+                _framesWaited = 0;
+                return;
+            }
 
             _framesWaited++;
             if (_framesWaited < 6) return; // let Awake/Start finish wiring the scene

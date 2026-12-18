@@ -7,7 +7,7 @@ using EchoLocation.Game;
 
 namespace EchoLocation.Tests
 {
-    // A world file loaded into the real Gameplay scene: walls come from the
+    // A world file loaded into the real game scene: walls come from the
     // file, a wave reveals the exit, and walking onto it completes the
     // level with stars for the waves used.
     public class LevelPlayTests
@@ -20,7 +20,7 @@ namespace EchoLocation.Tests
         public IEnumerator SetUp()
         {
             LevelSession.ForcedLevelId = "01-first-echo";
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null;
             _player = Object.FindFirstObjectByType<PlayerController>();

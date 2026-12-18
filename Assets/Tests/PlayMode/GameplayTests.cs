@@ -23,7 +23,7 @@ namespace EchoLocation.Tests
             // These tests were written against the hotel corridor, now the
             // 05-hotel world file; play it whatever level is saved.
             LevelSession.ForcedLevelId = "22-hotel";
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null; // let Awake/Start finish wiring the scene
 
@@ -72,7 +72,7 @@ namespace EchoLocation.Tests
             // Unity's build pipeline always keeps reachable).
             yield return null;
             var waveRendererGpu = Object.FindFirstObjectByType<WaveRendererGpu>();
-            Assert.IsNotNull(waveRendererGpu, "WaveRendererGpu must be in the Gameplay scene");
+            Assert.IsNotNull(waveRendererGpu, "WaveRendererGpu must be in the game scene");
             Assert.IsTrue(waveRendererGpu.enabled, "WaveRendererGpu draws the wave and must be enabled");
             Assert.IsNotNull(waveRendererGpu.material, "WaveRendererGpu.material is not assigned");
             Assert.IsTrue(waveRendererGpu.material.shader.isSupported, "WaveRing must be supported on this platform");
@@ -87,7 +87,7 @@ namespace EchoLocation.Tests
             // the belt-and-braces half of the shader-stripping risk the
             // committed .mat assets alone cannot verify.
             var surfaceMemoryGpu = Object.FindFirstObjectByType<SurfaceMemoryGpu>();
-            Assert.IsNotNull(surfaceMemoryGpu, "SurfaceMemoryGpu must be wired into the Gameplay scene (D1)");
+            Assert.IsNotNull(surfaceMemoryGpu, "SurfaceMemoryGpu must be wired into the game scene (D1)");
             Assert.IsNotNull(surfaceMemoryGpu.revealMaterial, "SurfaceMemoryGpu.revealMaterial was not assigned by SceneBuilder");
             Assert.IsNotNull(surfaceMemoryGpu.trailMaterial, "SurfaceMemoryGpu.trailMaterial was not assigned by SceneBuilder");
             Assert.IsNotNull(surfaceMemoryGpu.revealMaterial.shader);
@@ -118,7 +118,7 @@ namespace EchoLocation.Tests
             // made this easy to miss.
             yield return null;
             var listener = Object.FindFirstObjectByType<AudioListener>();
-            Assert.IsNotNull(listener, "no AudioListener found in the Gameplay scene");
+            Assert.IsNotNull(listener, "no AudioListener found in the game scene");
             Assert.AreEqual(0f, listener.transform.position.z, 0.001f,
                 "AudioListener must sit on the room's own Z=0 plane, matching every echo source's position");
         }
@@ -126,10 +126,9 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator Room_SpawnsObjects_PerContractSection2()
         {
-            // Gameplay now spawns objects by default (CONTRACT.md §2:
-            // 5-8 per run) - the walls-only build RevealGatingTests.cs needs
-            // is its own dedicated scene (RevealGatingTest.unity) instead of
-            // a toggle on this one.
+            // The game spawns objects by default (CONTRACT.md §2: 5-8 per
+            // run); the walls-only room RevealGatingTests.cs needs is
+            // TestScenes.LoadWallsOnlyRoom, a test-only mode of the same scene.
             yield return null;
             Debug.Log($"Room_SpawnsObjects_PerContractSection2: SpawnedObjects.Count={_room.SpawnedObjects.Count}");
             Assert.GreaterOrEqual(_room.SpawnedObjects.Count, 1);
@@ -482,7 +481,7 @@ namespace EchoLocation.Tests
         public IEnumerator GameplayScene_PlayerInput_IsTouchPlusKeyboard()
         {
             // SetUp swapped in a fake; reload to see what GameBootstrap wires.
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null;
             var player = Object.FindFirstObjectByType<PlayerController>();
@@ -571,7 +570,7 @@ namespace EchoLocation.Tests
         {
             // Top room index 2 (cx=13.75) carries HotelLayout.Default's 0%
             // feature wall - see HotelLayout.Build's room/top reflectivity
-            // assignment order. Runs against the live Gameplay.unity scene
+            // assignment order. Runs against the live Game.unity scene
             // (not an isolated in-test room) to prove the end-to-end wiring:
             // the far wall must never reveal, while this same room's own
             // (reflectivity 1.0) side wall still does - proving the far
