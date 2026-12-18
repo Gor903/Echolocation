@@ -38,6 +38,17 @@ namespace EchoLocation.Game
         ChooseLevel,
         Back,
         LevelTileNumber,
+        MoreLevels,
+        LoadingLevels,
+        NoNewLevels,
+        NoConnection,
+        NeedsGameUpdate,
+        LevelsAdded,
+        PagePrev,
+        PageNext,
+        ConnectToDownload,
+        Connected,
+        Ok,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -90,6 +101,21 @@ namespace EchoLocation.Game
             { StringKey.Back, "Back" },
             // Level select tile: {0} level number.
             { StringKey.LevelTileNumber, "{0:00}" },
+            // Downloading the next level pack (CloudLevels).
+            { StringKey.MoreLevels, "More levels" },
+            { StringKey.LoadingLevels, "Loading..." },
+            { StringKey.NoNewLevels, "No new levels yet" },
+            { StringKey.NoConnection, "No connection" },
+            { StringKey.NeedsGameUpdate, "Update the game" },
+            // {0} levels added.
+            { StringKey.LevelsAdded, "+{0} levels" },
+            // Level select page buttons.
+            { StringKey.PagePrev, "<" },
+            { StringKey.PageNext, ">" },
+            // Box shown when MORE LEVELS finds no internet, and the start menu's connection line.
+            { StringKey.ConnectToDownload, "Turn on Wi-Fi or mobile data to download new levels" },
+            { StringKey.Connected, "Connected" },
+            { StringKey.Ok, "OK" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()

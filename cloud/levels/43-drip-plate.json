@@ -1,0 +1,35 @@
+// Level 43: a drip beside the hidden plate shows where it is. The plate
+// opens the door to the exit for good.
+{
+  "format": 1,
+  "name": "Drip on the plate",
+  "hint": "Listen for the drip, then step there",
+
+  "room": [
+    [-6, -3], [0.9, -3], [0.9, -0.9], [1.1, -0.9],
+    [1.1, -3], [6, -3], [6, 3], [1.1, 3],
+    [1.1, 0.9], [0.9, 0.9], [0.9, 3], [-6, 3]
+  ],
+
+  "spawn": [-1, 2],
+  "exit": { "at": [4.5, 2], "size": 0.8 },
+
+  "objects": [
+    { "kind": "box", "at": [-3, 0] },
+    { "kind": "shelf", "at": [3.5, -1.5] }
+  ],
+
+  "plates": [
+    { "id": "p", "at": [-5, -2.2], "size": 0.8 }
+  ],
+
+  "sources": [
+    { "at": [-5.5, -1.3], "sound": "drip", "every": 3, "offset": 1 }
+  ],
+
+  "doors": [
+    { "at": [1, 0], "size": [0.16, 1.84], "plate": "p" }
+  ],
+
+  "stars": { "three": 2, "two": 4 }
+}

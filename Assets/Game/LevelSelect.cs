@@ -10,12 +10,17 @@ namespace EchoLocation.Game
     //  - the next level to play: cyan frame, no stars yet;
     //  - locked levels: dim frame, dim number and a padlock; not tappable.
     // Tapping a passed or open level plays it at once.
+    // Forty levels to a page; < and > at the sides turn pages once packs
+    // were downloaded. MORE LEVELS (top right, always there) downloads any
+    // new packs (CloudLevels).
     //
     // Built at runtime over the start menu (no scene of its own); BACK
     // closes it again.
     public class LevelSelect : MonoBehaviour
     {
         public const int Columns = 10;
+        public const int PageSize = 40;
+        private const float ArrowX = 905f;
         private const float TileSize = 140f;
         private const float PitchX = 170f;
         private const float PitchY = 165f;
@@ -23,16 +28,29 @@ namespace EchoLocation.Game
 
         public Button backButton;
         public Button[] tiles;
+        public Button prevButton;
+        public Button nextButton;
+        public Button moreButton;
+        public int Page { get; private set; }
 
         private System.Action _onClose;
+        private RectTransform _canvas;
+        private Button _template;
+        private Text _title;
 
-        public static LevelSelect Open(RectTransform canvas, Button template, System.Action onClose)
+        public static int PageCount => Mathf.Max(1, (LevelSession.Count + PageSize - 1) / PageSize);
+
+        public static LevelSelect Open(RectTransform canvas, Button template, System.Action onClose, int page = -1)
         {
             if (canvas == null || template == null) return null;
             var rect = SonarStyle.MakePanel(canvas, "LevelSelect", SonarStyle.Ground);
             var select = rect.gameObject.AddComponent<LevelSelect>();
             select._onClose = onClose;
+            select._canvas = canvas;
+            select._template = template;
             select.Build(rect, template);
+            // Start on the page of the chosen level.
+            select.ShowPage(page >= 0 ? page : LevelSession.CurrentIndex / PageSize);
             return select;
         }
 
@@ -40,10 +58,11 @@ namespace EchoLocation.Game
         {
             SonarStyle.Rings(rect, new Vector2(0f, 0f), 6, 91f, 0.08f);
 
-            var title = SonarStyle.MakeText(rect, "Title", new Vector2(0.5f, 0.5f), new Vector2(0f, 345f), new Vector2(1200f, 90f));
+            var title = SonarStyle.MakeText(rect, "Title", new Vector2(0.5f, 0.5f), new Vector2(0f, 345f), new Vector2(1000f, 90f));
             title.text = SonarStyle.Caps(Strings.Get(StringKey.ChooseLevel));
             title.alignment = TextAnchor.MiddleCenter;
             SonarStyle.Title(title, 48, SonarStyle.Ink);
+            _title = title;
 
             backButton = Clone(template, rect, "BackButton");
             SonarStyle.StyleButton(backButton, SonarStyle.Kind.Plain, Strings.Get(StringKey.Back), 240f, new Vector2(-760f, 345f));
@@ -53,10 +72,90 @@ namespace EchoLocation.Game
             tiles = new Button[count];
             for (int i = 0; i < count; i++)
             {
-                int row = i / Columns, col = i % Columns;
+                int slot = i % PageSize;
+                int row = slot / Columns, col = slot % Columns;
                 var position = new Vector2((col - (Columns - 1) * 0.5f) * PitchX, TopRowY - row * PitchY);
                 tiles[i] = MakeTile(rect, template, i, LevelSession.StateOf(i), position);
             }
+
+            float arrowY = TopRowY - 1.5f * PitchY;
+            prevButton = Clone(template, rect, "PrevPage");
+            SonarStyle.StyleButton(prevButton, SonarStyle.Kind.Plain, Strings.Get(StringKey.PagePrev), 90f, new Vector2(-ArrowX, arrowY));
+            prevButton.onClick.AddListener(() => ShowPage(Page - 1));
+            nextButton = Clone(template, rect, "NextPage");
+            SonarStyle.StyleButton(nextButton, SonarStyle.Kind.Plain, Strings.Get(StringKey.PageNext), 90f, new Vector2(ArrowX, arrowY));
+            nextButton.onClick.AddListener(() => ShowPage(Page + 1));
+
+            moreButton = Clone(template, rect, "MoreLevels");
+            SonarStyle.StyleButton(moreButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.MoreLevels), 400f, new Vector2(700f, 345f));
+            moreButton.onClick.AddListener(LoadMore);
+        }
+
+        public void ShowPage(int page)
+        {
+            Page = Mathf.Clamp(page, 0, PageCount - 1);
+            for (int i = 0; i < tiles.Length; i++) tiles[i].gameObject.SetActive(i / PageSize == Page);
+            prevButton.gameObject.SetActive(Page > 0);
+            nextButton.gameObject.SetActive(Page < PageCount - 1);
+            if (_title != null)
+            {
+                string text = Strings.Get(StringKey.ChooseLevel);
+                if (PageCount > 1)
+                    text += $"  {Page * PageSize + 1}-{Mathf.Min(LevelSession.Count, (Page + 1) * PageSize)}";
+                _title.text = SonarStyle.Caps(text);
+            }
+        }
+
+        // MORE LEVELS: download the next pack, then reopen on its first page.
+        private void LoadMore()
+        {
+            if (CloudLevels.Busy) return;
+            if (!ConnectionPrompt.HasInternet)
+            {
+                SetMoreLabel(StringKey.MoreLevels);
+                ConnectionPrompt.Show(transform as RectTransform, _template, LoadMore);
+                return;
+            }
+            SetMoreLabel(StringKey.LoadingLevels);
+            int firstNew = LevelSession.Count;
+            CloudLevels.Fetch(true, (outcome, added) =>
+            {
+                if (this == null) return; // closed while loading
+                if (outcome == CloudLevels.Outcome.Added)
+                {
+                    var canvas = _canvas;
+                    var template = _template;
+                    var onClose = _onClose;
+                    _onClose = null;
+                    Destroy(gameObject);
+                    Open(canvas, template, onClose, firstNew / PageSize);
+                    return;
+                }
+                if (outcome == CloudLevels.Outcome.Offline)
+                {
+                    SetMoreLabel(StringKey.MoreLevels);
+                    ConnectionPrompt.Show(transform as RectTransform, _template, LoadMore);
+                    return;
+                }
+                SetMoreLabel(MessageFor(outcome));
+            });
+        }
+
+        public static StringKey MessageFor(CloudLevels.Outcome outcome)
+        {
+            switch (outcome)
+            {
+                case CloudLevels.Outcome.Offline: return StringKey.NoConnection;
+                case CloudLevels.Outcome.NeedsUpdate: return StringKey.NeedsGameUpdate;
+                case CloudLevels.Outcome.Added: return StringKey.MoreLevels;
+                default: return StringKey.NoNewLevels;
+            }
+        }
+
+        private void SetMoreLabel(StringKey key)
+        {
+            var label = moreButton != null ? moreButton.GetComponentInChildren<Text>(true) : null;
+            if (label != null) label.text = SonarStyle.Caps(Strings.Get(key));
         }
 
         private Button MakeTile(RectTransform parent, Button template, int index, LevelState state, Vector2 position)

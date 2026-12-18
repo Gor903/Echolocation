@@ -143,7 +143,7 @@ packs honest (no red before 21, no sounds before 31, and so on).
 | 18 | `18-plate-then-key` | Plate, then key |
 | 19 | `19-quick-key` | Quick key |
 | 20 | `20-locked-hotel` | Locked hotel |
-| | **21-30: red walls** (harmless in 21-22, deadly from 23) | |
+| | **21-30: red walls** (deadly in all of them) | |
 | 21 | `21-red-walls` | Red walls |
 | 22 | `22-hotel` | The hotel |
 | 23 | `23-deadly-red` | Deadly red |
@@ -165,3 +165,40 @@ packs honest (no red before 21, no sounds before 31, and so on).
 | 38 | `38-red-rhythm` | Red rhythm |
 | 39 | `39-orchestra` | Orchestra |
 | 40 | `40-last-echo` | Last echo |
+
+## Downloaded level packs (41 and on)
+
+Levels after the shipped forty reach installed games without a store update
+(Gor, 18 Dec). They live in `cloud/levels/` in this repo: `index.json` lists
+the packs in order, and each level is a world file in the same format as
+above. Because the repo is public, the game reads them straight from
+`https://raw.githubusercontent.com/Gor903/Echolocation/main/cloud/levels/`
+(`CloudLevels.DefaultBaseUrl`). Merging to main publishes them; no build is
+needed. If the repo ever goes private, move the folder to another https host
+(GitHub Pages works) and change that one address.
+
+How a player gets them:
+
+1. MORE LEVELS is always in the level select (top right), and replaces
+   NEXT LEVEL on the last level's LEVEL COMPLETE panel (Gor, 18 Dec: no need
+   to reach level 40 first).
+2. Tapping it downloads every pack the phone doesn't have yet. From the
+   level select it opens the page of the first new level; from the complete
+   panel it plays it. New levels stay locked until the ones before are
+   passed, as usual.
+3. The files are kept on the phone (`persistentDataPath/cloud-levels`), so
+   they play offline and keep their stars. Locking works as before.
+
+The game checks every downloaded file (parse + `LevelCheck`) and skips the
+whole pack if any is broken, so a bad upload can't break the game. Packs can
+only use what the installed build knows; a pack whose `"format"` is newer
+than the game's shows "Update the game". A pack already on a phone is fetched
+again when its `"version"` goes up, so raise it after fixing a level or
+adding levels at the end. Never reorder or remove levels in a published
+pack: progress is by position. `CloudLevelFileTests` checks the folder on
+every push (names carry their level number: `41-...`).
+
+The level select shows forty levels a page, with `<` and `>` at the sides.
+With no internet, MORE LEVELS opens a small box (ConnectionPrompt: turn on
+Wi-Fi or mobile data, TRY AGAIN / OK), and the start menu shows CONNECTED or
+NO CONNECTION in its top-left corner (ConnectionLabel).

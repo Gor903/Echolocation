@@ -1,9 +1,9 @@
-// Level 23: from here on, red is deadly. Touch a red wall or block and the
+// Level 23: red is deadly (as in 21-22). Touch a red wall or block and the
 // level starts over. Red only shows when you send a wave close to it.
 {
   "format": 1,
   "name": "Deadly red",
-  "hint": "From now on, touching red kills you. Wave often near the dark",
+  "hint": "Touching red kills you. Wave often near the dark",
   "redKills": true,
 
   "room": [

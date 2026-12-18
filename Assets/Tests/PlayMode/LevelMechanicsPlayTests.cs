@@ -88,12 +88,13 @@ namespace EchoLocation.Tests
         }
 
         [UnityTest]
-        public IEnumerator RedWalls_AreHarmless_BeforeTheDangerStage()
+        public IEnumerator RedWalls_Kill_FromTheFirstRedLevel()
         {
+            // Gor (18 Dec): red hurts in 21 and 22 too, not only from 23.
             yield return Load("21-red-walls");
             DebugSeams.ForcePlayerAt(_player, new Vector2(3f - _room.tuning.playerRadius - 0.02f, 0f));
             yield return null;
-            Assert.IsFalse(_boot.Level.Dead);
+            Assert.IsTrue(_boot.Level.Dead);
         }
 
         [UnityTest]
