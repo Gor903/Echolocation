@@ -17,6 +17,7 @@ namespace EchoLocation.Game
         public Button startButton;
         public Text titleText;
         public Text headphonesText;
+        public LevelChoiceButton levelButton;
 
         private const float RowY = -190f;
 
@@ -50,6 +51,7 @@ namespace EchoLocation.Game
         private void Layout()
         {
             if (Camera.main != null) Camera.main.backgroundColor = SonarStyle.Ground;
+            LevelSession.EnsurePlayable();
 
             var parent = transform as RectTransform;
             if (parent != null)
@@ -77,6 +79,7 @@ namespace EchoLocation.Game
             // Clone first, then style: the clones are copies of Start.
             var sound = SoundChoiceButton.CreateFrom(startButton, Vector2.zero);
             var level = LevelChoiceButton.CreateFrom(startButton, Vector2.zero);
+            levelButton = level;
             SonarStyle.StyleButton(startButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.StartButton), 410f, new Vector2(-502f, RowY));
             if (level != null) SonarStyle.StyleButton(level.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 365f, new Vector2(-83f, RowY));
             if (sound != null) SonarStyle.StyleButton(sound.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 575f, new Vector2(419f, RowY));

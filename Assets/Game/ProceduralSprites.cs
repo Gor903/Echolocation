@@ -217,6 +217,23 @@ namespace EchoLocation.Game
             return sprite;
         }
 
+        // Padlock for locked levels: a square body with a square shackle
+        // (square corners, like the rest of the Sonar UI) and a keyhole.
+        public static Sprite LockIcon()
+        {
+            if (_ui.TryGetValue("lock", out var cached) && cached != null) return cached;
+            var sprite = MakeAlphaSprite(64, (u, v) =>
+            {
+                bool body = Mathf.Abs(u) <= 0.62f && v >= -0.9f && v <= 0.1f;
+                if (body) return Mathf.Abs(u) < 0.09f && v > -0.55f && v < -0.2f ? 0f : 1f;
+                bool shackle = Mathf.Abs(u) <= 0.44f && v > 0.1f && v <= 0.9f
+                    && !(Mathf.Abs(u) < 0.26f && v < 0.72f);
+                return shackle ? 1f : 0f;
+            });
+            _ui["lock"] = sprite;
+            return sprite;
+        }
+
         // alphaAt(u, v): alpha at u, v in -1..1 (centre 0). 2x2
         // supersampled for smooth edges.
         private static Sprite MakeAlphaSprite(int size, System.Func<float, float, float> alphaAt)

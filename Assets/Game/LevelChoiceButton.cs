@@ -3,12 +3,16 @@ using UnityEngine.UI;
 
 namespace EchoLocation.Game
 {
-    // "LEVEL 01" button on the start screen. Each tap picks the
-    // next level (wrapping around); Start then plays it. Built at runtime
-    // by cloning the Start button, like SoundChoiceButton.
+    // "LEVEL 01" button on the start screen: shows the chosen level and
+    // opens the level select screen (LevelSelect). Start then plays the
+    // chosen level. Built at runtime by cloning the Start button, like
+    // SoundChoiceButton.
     public class LevelChoiceButton : MonoBehaviour
     {
         private Text _label;
+        private Button _template;
+
+        public LevelSelect OpenSelect { get; private set; }
 
         public static LevelChoiceButton CreateFrom(Button template, Vector2 anchoredPosition)
         {
@@ -25,15 +29,23 @@ namespace EchoLocation.Game
             button.onClick.RemoveAllListeners();
             var choice = go.AddComponent<LevelChoiceButton>();
             choice._label = label;
-            button.onClick.AddListener(choice.Cycle);
+            choice._template = button;
+            button.onClick.AddListener(choice.ShowSelect);
             choice.Refresh();
             return choice;
         }
 
-        private void Cycle()
+        public void ShowSelect()
         {
-            LevelSession.CurrentIndex = LevelSession.CurrentIndex + 1;
-            Refresh();
+            if (OpenSelect != null) return;
+            // Over the whole start menu: the menu's parent is the canvas.
+            var menu = transform.parent as RectTransform;
+            var canvas = menu != null && menu.parent is RectTransform c ? c : menu;
+            OpenSelect = LevelSelect.Open(canvas, _template, () =>
+            {
+                OpenSelect = null;
+                Refresh();
+            });
         }
 
         private void Refresh()

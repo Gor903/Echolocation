@@ -50,5 +50,34 @@ namespace EchoLocation.Tests
             Assert.IsNotNull(Object.FindFirstObjectByType<PlayerController>());
             Assert.IsNotNull(Object.FindFirstObjectByType<LevelRunner>(), "START plays the chosen level");
         }
+
+        [UnityTest]
+        public IEnumerator LevelButton_OpensLevelSelect_WithPassedOpenAndLockedTiles()
+        {
+            TestScenes.LoadMenu();
+            yield return null;
+            yield return null;
+
+            var screen = Object.FindFirstObjectByType<StartScreen>();
+            Assert.IsNotNull(screen);
+            Assert.IsNotNull(screen.levelButton, "the start menu has a LEVEL button");
+            screen.levelButton.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return null;
+
+            var select = Object.FindFirstObjectByType<LevelSelect>();
+            Assert.IsNotNull(select, "LEVEL opens the level select");
+            Assert.AreEqual(LevelSession.Count, select.tiles.Length, "one tile per level");
+            for (int i = 0; i < select.tiles.Length; i++)
+            {
+                bool locked = LevelSession.StateOf(i) == EchoLocation.Core.LevelState.Locked;
+                Assert.AreEqual(!locked, select.tiles[i].interactable, $"level {i + 1}: only locked tiles are not tappable");
+            }
+            Assert.IsTrue(select.tiles[0].interactable, "level 1 is always open");
+
+            select.backButton.onClick.Invoke();
+            yield return null;
+            Assert.IsNull(Object.FindFirstObjectByType<LevelSelect>(), "BACK closes the level select");
+            Assert.IsNotNull(Object.FindFirstObjectByType<StartScreen>(), "and the start menu is still there");
+        }
     }
 }

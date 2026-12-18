@@ -92,6 +92,19 @@ namespace EchoLocation.Game
             PlayerPrefs.Save();
         }
 
+        public static bool IsPassed(int index) => index >= 0 && index < Count && BestStars(Order[index]) > 0;
+
+        public static LevelState StateOf(int index) => LevelProgress.StateOf(index, IsPassed);
+
+        // The start menu calls this: if the saved choice is a locked level
+        // (it could be picked freely before the level select), choose the
+        // first level not yet passed instead.
+        public static void EnsurePlayable()
+        {
+            if (Count == 0 || LevelProgress.CanPlay(CurrentIndex, IsPassed)) return;
+            CurrentIndex = LevelProgress.FirstUnpassed(Count, IsPassed);
+        }
+
         private static List<string> ReadOrder()
         {
             var result = new List<string>();
