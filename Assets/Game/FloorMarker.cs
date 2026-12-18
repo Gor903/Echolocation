@@ -45,6 +45,19 @@ namespace EchoLocation.Game
         private AudioSource _beacon;
         private float _nextPing;
 
+        // With each twinkle a small warm light shows beside the player, on
+        // the exit's side (straight line), then fades (Gor, 18 Dec): a hint
+        // of which way to go. Dimmer when the exit is behind walls.
+        public const float HintDistance = 0.55f;
+        public const float HintSeconds = 1.2f;
+        private Transform _hint;
+        private SpriteRenderer _hintGlow;
+        private SpriteRenderer _hintDot;
+        private float _hintAt = float.NegativeInfinity;
+        private float _hintStrength;
+        public float HintBrightness { get; private set; }
+        public Vector2 HintPosition => _hint != null ? (Vector2)_hint.position : Vector2.zero;
+
         public static FloorMarker CreateGoal(Transform parent, Vec2 center, float size, TuningAsset tuning, RoomBuilder room, Transform listener)
         {
             var marker = Create("Exit", parent, center, size, ExitColour, diamond: false, chimePitch: 1f, tuning, room);
@@ -56,6 +69,11 @@ namespace EchoLocation.Game
             marker._beacon.spatialBlend = 0f;
             marker._beacon.clip = BuildTwinkle();
             marker._nextPing = Time.time + 1f;
+            marker._hint = new GameObject("ExitHint").transform;
+            marker._hint.SetParent(marker.transform, false);
+            marker._hintGlow = MakeHintSprite(marker._hint, "Glow", ProceduralSprites.SoftGlow(), 0.6f, 10);
+            marker._hintDot = MakeHintSprite(marker._hint, "Dot", ProceduralSprites.SoftDot(), 0.09f, 10);
+            marker.ApplyHint();
             marker.Apply(0f);
             return marker;
         }
@@ -88,6 +106,18 @@ namespace EchoLocation.Game
 
             marker.Apply(0f);
             return marker;
+        }
+
+        private static SpriteRenderer MakeHintSprite(Transform parent, string name, Sprite sprite, float size, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            float world = Mathf.Max(0.01f, sprite.bounds.size.x);
+            go.transform.localScale = new Vector3(size / world, size / world, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sortingOrder = order;
+            return sr;
         }
 
         private static SpriteRenderer MakeSprite(Transform parent, string name, Sprite sprite, float size, int order)
@@ -160,6 +190,7 @@ namespace EchoLocation.Game
             {
                 UpdateBeacon();
                 UpdateEcho(now);
+                ApplyHint();
             }
             float age = now - _revealAt;
             if (age < 0f)
@@ -203,9 +234,36 @@ namespace EchoLocation.Game
             float volume = 0.22f * Mathf.Lerp(1f, 0.15f, Mathf.Clamp01(d / 16f));
             // Through a wall it sounds further off.
             var poly = Visibility.Compute(from.ToCore(), _room.Segments, Mathf.Max(d + 1f, 1f), _intervals);
-            if (!Visibility.IsVisible(poly, _center)) volume *= 0.45f;
+            bool inSight = Visibility.IsVisible(poly, _center);
+            if (!inSight) volume *= 0.45f;
+            if (d > HintDistance + 0.3f)
+            {
+                _hintAt = Time.time;
+                _hintStrength = inSight ? 1f : 0.55f;
+            }
             _beacon.panStereo = Mathf.Clamp((to.x - from.x) / 5f, -0.85f, 0.85f);
             _beacon.PlayOneShot(_beacon.clip, volume);
+        }
+
+        // Rises fast, then fades over HintSeconds; follows the player.
+        private void ApplyHint()
+        {
+            if (_hint == null) return;
+            float age = Time.time - _hintAt;
+            float b = age < 0f || age > HintSeconds ? 0f
+                : _hintStrength * Mathf.Clamp01(age / 0.12f) * (1f - age / HintSeconds);
+            HintBrightness = b;
+            if (_listener != null)
+            {
+                Vector2 from = _listener.position;
+                Vector2 dir = _center.ToUnity() - from;
+                if (dir.sqrMagnitude > 1e-6f) dir.Normalize();
+                _hint.position = from + dir * HintDistance;
+                _hint.rotation = Quaternion.identity;
+            }
+            var c = _colour;
+            _hintGlow.color = new Color(c.r, c.g, c.b, 0.55f * b);
+            _hintDot.color = new Color(c.r, c.g, c.b, 0.9f * b);
         }
 
         private void Apply(float brightness)
