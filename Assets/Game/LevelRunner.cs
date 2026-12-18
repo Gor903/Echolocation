@@ -116,6 +116,7 @@ namespace EchoLocation.Game
             _hudLevel = SonarStyle.MakeText(_uiRoot, "HudLevel", new Vector2(0f, 1f), new Vector2(50f, -50f), new Vector2(1000f, 50f), TextAnchor.MiddleLeft);
             SonarStyle.Label(_hudLevel, SonarStyle.LabelFontSize, SonarStyle.Ink);
             _hudLevel.text = SonarStyle.Caps(number > 0 ? Strings.Format(StringKey.HudLevel, number, level.Name) : level.Name);
+            PerfReadout.Attach(_hudLevel, _uiRoot);
             _waveCounter = SonarStyle.MakeText(_uiRoot, "WaveCounter", new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(500f, 50f));
             SonarStyle.Label(_waveCounter, SonarStyle.LabelFontSize, SonarStyle.Echo);
             _title = SonarStyle.MakeText(_uiRoot, "LevelTitle", new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1600f, 90f));
