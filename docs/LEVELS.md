@@ -196,3 +196,6 @@ pack: progress is by position. `CloudLevelFileTests` checks the folder on
 every push (names carry their level number: `41-...`).
 
 The level select shows forty levels a page, with `<` and `>` at the sides.
+With no internet, MORE LEVELS opens a small box (ConnectionPrompt: turn on
+Wi-Fi or mobile data, TRY AGAIN / OK), and the start menu shows CONNECTED or
+NO CONNECTION in its top-left corner (ConnectionLabel).

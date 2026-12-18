@@ -114,6 +114,12 @@ namespace EchoLocation.Game
         private void LoadMore()
         {
             if (CloudLevels.Busy) return;
+            if (!ConnectionPrompt.HasInternet)
+            {
+                SetMoreLabel(StringKey.MoreLevels);
+                ConnectionPrompt.Show(transform as RectTransform, _template, LoadMore);
+                return;
+            }
             SetMoreLabel(StringKey.LoadingLevels);
             int firstNew = LevelSession.Count;
             CloudLevels.Fetch(LevelSession.ReachedEnd, (outcome, added) =>
@@ -127,6 +133,12 @@ namespace EchoLocation.Game
                     _onClose = null;
                     Destroy(gameObject);
                     Open(canvas, template, onClose, firstNew / PageSize);
+                    return;
+                }
+                if (outcome == CloudLevels.Outcome.Offline)
+                {
+                    SetMoreLabel(StringKey.MoreLevels);
+                    ConnectionPrompt.Show(transform as RectTransform, _template, LoadMore);
                     return;
                 }
                 SetMoreLabel(MessageFor(outcome));

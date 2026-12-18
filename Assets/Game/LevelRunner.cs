@@ -485,7 +485,7 @@ namespace EchoLocation.Game
             {
                 if (offerMore)
                 {
-                    LoadMoreLevels(next);
+                    LoadMoreLevels(next, rect);
                     return;
                 }
                 if (LevelSession.ForcedLevelId == null) LevelSession.CurrentIndex = last ? 0 : LevelSession.CurrentIndex + 1;
@@ -499,10 +499,15 @@ namespace EchoLocation.Game
             menu.onClick.AddListener(ToMenu);
         }
 
-        private static void LoadMoreLevels(Button button)
+        private void LoadMoreLevels(Button button, RectTransform panel)
         {
             if (CloudLevels.Busy) return;
             var label = button.GetComponentInChildren<Text>(true);
+            if (!ConnectionPrompt.HasInternet)
+            {
+                ConnectionPrompt.Show(panel, button, () => LoadMoreLevels(button, panel));
+                return;
+            }
             if (label != null) label.text = SonarStyle.Caps(Strings.Get(StringKey.LoadingLevels));
             int firstNew = LevelSession.Count;
             CloudLevels.Fetch(true, (outcome, added) =>
@@ -514,6 +519,12 @@ namespace EchoLocation.Game
                 {
                     LevelSession.CurrentIndex = firstNew;
                     Reload();
+                    return;
+                }
+                if (outcome == CloudLevels.Outcome.Offline)
+                {
+                    if (label != null) label.text = SonarStyle.Caps(Strings.Get(StringKey.MoreLevels));
+                    ConnectionPrompt.Show(panel, button, () => LoadMoreLevels(button, panel));
                     return;
                 }
                 // Tapping again tries again.

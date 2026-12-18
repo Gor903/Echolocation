@@ -46,6 +46,9 @@ namespace EchoLocation.Game
         LevelsAdded,
         PagePrev,
         PageNext,
+        ConnectToDownload,
+        Connected,
+        Ok,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -109,6 +112,10 @@ namespace EchoLocation.Game
             // Level select page buttons.
             { StringKey.PagePrev, "<" },
             { StringKey.PageNext, ">" },
+            // Box shown when MORE LEVELS finds no internet, and the start menu's connection line.
+            { StringKey.ConnectToDownload, "Turn on Wi-Fi or mobile data to download new levels" },
+            { StringKey.Connected, "Connected" },
+            { StringKey.Ok, "OK" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()
