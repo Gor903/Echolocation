@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
 
 namespace EchoLocation.Game
 {
@@ -9,6 +8,10 @@ namespace EchoLocation.Game
     // (a second row would fall off a wide phone's screen: the canvas
     // matches width, so the visible height can be ~860 units), and the
     // stars earned so far in the top-right corner.
+    //
+    // Built at runtime inside Game.unity's canvas by GameBootstrap when the
+    // scene opens on the menu (there is no separate Start scene): the START
+    // button is a copy of the pause menu's Resume button.
     public class StartScreen : MonoBehaviour
     {
         public Button startButton;
@@ -17,12 +20,38 @@ namespace EchoLocation.Game
 
         private const float RowY = -190f;
 
-        public void Awake()
+        public static StartScreen Build(RectTransform canvas, Button template)
+        {
+            if (canvas == null) return null;
+            var go = new GameObject("StartMenu", typeof(RectTransform));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(canvas, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            rect.SetAsLastSibling();
+
+            var screen = go.AddComponent<StartScreen>();
+            screen.titleText = SonarStyle.MakeText(rect, "Title", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800f, 150f));
+            screen.headphonesText = SonarStyle.MakeText(rect, "Headphones", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800f, 150f));
+            if (template != null)
+            {
+                var button = Instantiate(template.gameObject, rect, false);
+                button.name = "StartButton";
+                button.SetActive(true);
+                screen.startButton = button.GetComponent<Button>();
+                screen.startButton.onClick.RemoveAllListeners();
+            }
+            screen.Layout();
+            return screen;
+        }
+
+        private void Layout()
         {
             if (Camera.main != null) Camera.main.backgroundColor = SonarStyle.Ground;
 
-            var parent = titleText != null ? titleText.rectTransform.parent as RectTransform
-                : startButton != null ? startButton.transform.parent as RectTransform : null;
+            var parent = transform as RectTransform;
             if (parent != null)
             {
                 SonarStyle.Rings(parent, new Vector2(0f, 100f), 6, 91f, 0.16f);
@@ -79,7 +108,7 @@ namespace EchoLocation.Game
 
         private void OnStartClicked()
         {
-            SceneManager.LoadScene("Gameplay");
+            GameBootstrap.Play();
         }
     }
 }

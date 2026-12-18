@@ -42,13 +42,10 @@ namespace EchoLocation.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            // A dedicated walls-only twin of Gameplay (SceneBuilder.
-            // BuildRevealGatingTestScene) - not Gameplay itself, which now
-            // spawns objects per contract §2 and would shift every
-            // hand-verified RevealedCount/occlusion number below. Listed in
-            // EditorBuildSettings.scenes but disabled, so it never ships in
-            // a real Player build yet is still resolvable by name here.
-            SceneManager.LoadScene("RevealGatingTest");
+            // The one game scene in its walls-only test mode (no level file,
+            // no objects): a level or objects would shift every
+            // hand-verified RevealedCount/occlusion number below.
+            TestScenes.LoadWallsOnlyRoom();
             yield return null;
             yield return null; // let Awake/Start finish wiring the scene
 

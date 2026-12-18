@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
 
 namespace EchoLocation.Game
 {
@@ -94,8 +93,7 @@ namespace EchoLocation.Game
         private void Quit()
         {
             IsPaused = false;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene("Start");
+            GameBootstrap.ShowMenu();
         }
 
         private void SetVisible(bool visible)

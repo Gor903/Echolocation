@@ -74,7 +74,7 @@ Unity build summary once reported a 35 MB bundle as "664 MB".
       the PlayMode `ScreenshotCapture` harness (run **without** `-nographics`
       — see the engine-trap note added to `release-build.md`)
 - [x] Interface localised, every string in one table (`Strings.cs`), zero literals in views
-- [x] Only the shipping scene in the build list — `[Start.unity, Gameplay.unity]`, asserted by preflight
+- [x] Only the shipping scene in the build list — `[Game.unity]` (the game has one scene since 18 Dec 2026), asserted by preflight
 - [x] Orientation lock and safe-area rendering — landscape locked
       (`LandscapeLeft`, all autorotate flags off); **safe-area rendering was
       found wired in code but never actually attached to a Canvas** — fixed

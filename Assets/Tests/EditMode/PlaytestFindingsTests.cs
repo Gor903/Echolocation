@@ -7,7 +7,7 @@ namespace EchoLocation.Tests
 {
     // findings.txt (repo root), Gor's 12 Dec playtest notes, turned into
     // checks. Positions are in the heptagon room those notes were written
-    // in (RoomBuilder's SingleRoom layout, still used by RevealGatingTest):
+    // in (RoomBuilder's SingleRoom layout, still used by the walls-only test room):
     // A(-3,-3) B(3,-3) C(3,1) D(1,1) E(1,3) F(-1,3) G(-3,1). The player's
     // collider radius is 0.3 (Tuning.asset playerRadius), so "in corner C"
     // means the player's centre sits at (2.7, 0.7), not on C itself.

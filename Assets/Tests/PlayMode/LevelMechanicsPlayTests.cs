@@ -7,7 +7,7 @@ using EchoLocation.Game;
 
 namespace EchoLocation.Tests
 {
-    // Keys, doors, plates and deadly red, in the real Gameplay scene.
+    // Keys, doors, plates and deadly red, in the real game scene.
     public class LevelMechanicsPlayTests
     {
         private PlayerController _player;
@@ -17,7 +17,7 @@ namespace EchoLocation.Tests
         private IEnumerator Load(string id)
         {
             LevelSession.ForcedLevelId = id;
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null;
             _player = Object.FindFirstObjectByType<PlayerController>();

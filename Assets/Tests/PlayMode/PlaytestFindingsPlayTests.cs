@@ -10,8 +10,8 @@ using EchoLocation.Game;
 namespace EchoLocation.Tests
 {
     // findings.txt (Gor's 12 Dec playtest notes) checked in the running
-    // game with Tuning.asset as shipped. RevealGatingTest is
-    // the walls-only heptagon the notes were written in: A(-3,-3) B(3,-3)
+    // game with Tuning.asset as shipped. TestScenes.LoadWallsOnlyRoom
+    // gives the walls-only heptagon the notes were written in: A(-3,-3) B(3,-3)
     // C(3,1) D(1,1) E(1,3) F(-1,3) G(-3,1). The engine-free geometry behind
     // these lives in EditMode/PlaytestFindingsTests.cs.
     public class PlaytestFindingsPlayTests
@@ -32,7 +32,7 @@ namespace EchoLocation.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            SceneManager.LoadScene("RevealGatingTest");
+            TestScenes.LoadWallsOnlyRoom();
             yield return null;
             yield return null;
 
@@ -57,7 +57,7 @@ namespace EchoLocation.Tests
         public IEnumerator Precondition_SceneCarriesSurfaceMemoryGpu()
         {
             yield return null;
-            Assert.IsNotNull(_memory, "RevealGatingTest must carry SurfaceMemoryGpu");
+            Assert.IsNotNull(_memory, "the game scene must carry SurfaceMemoryGpu");
         }
 
         // A real press, through PlayerController's own gate - not

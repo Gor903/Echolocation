@@ -48,7 +48,7 @@ namespace EchoLocation.Tests
         [UnityTest]
         public IEnumerator CaptureStartScreen()
         {
-            SceneManager.LoadScene("Start");
+            TestScenes.LoadMenu();
             yield return null;
             yield return null; // let Awake finish wiring the scene
 
@@ -59,7 +59,7 @@ namespace EchoLocation.Tests
         public IEnumerator CaptureGameplaySequence()
         {
             LevelSession.ForcedLevelId = "22-hotel";
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null;
 

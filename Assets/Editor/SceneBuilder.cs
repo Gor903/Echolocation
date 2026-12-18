@@ -11,15 +11,17 @@ using EchoLocation.Game;
 
 namespace EchoLocation.EditorTools
 {
-    // Builds Start, Gameplay and RevealGatingTest from code. The committed
-    // scenes have since been edited by hand (YAML), so re-running this
-    // overwrites those edits: diff the scenes before committing a rebuild.
+    // Builds the game's one scene, Game.unity, from code. The start menu
+    // is not in the scene: GameBootstrap builds it at runtime (StartScreen).
+    // The committed scene has since been edited by hand (YAML), so
+    // re-running this overwrites those edits: diff it before committing.
     public static class SceneBuilder
     {
         private const string TuningAssetPath = "Assets/Settings/Tuning.asset";
         private const string SurfaceRevealMaterialPath = "Assets/Materials/SurfaceReveal.mat";
         private const string SurfaceTrailMaterialPath = "Assets/Materials/SurfaceTrail.mat";
         private const string WaveRingMaterialPath = "Assets/Materials/WaveRing.mat";
+        private const string GameScenePath = "Assets/Scenes/Game.unity";
 
         public static void CIBuildScenes()
         {
@@ -36,8 +38,7 @@ namespace EchoLocation.EditorTools
             var tuning = LoadOrCreateTuning();
             LoadOrCreateWaveRingMaterial();
 
-            BuildStartScene();
-            BuildGameScene(tuning, "Assets/Scenes/Gameplay.unity", room =>
+            BuildGameScene(tuning, GameScenePath, room =>
             {
                 // The hotel-corridor layout; playerSpawn must match
                 // HotelLayout.Default.PlayerSpawn, where GameBootstrap drops
@@ -45,28 +46,14 @@ namespace EchoLocation.EditorTools
                 room.layout = LayoutKind.HotelCorridor;
                 room.playerSpawn = HotelLayout.Default.PlayerSpawn.ToUnity();
             });
-            // Walls-only heptagon (findings.txt's room) that RevealGatingTests
-            // and PlaytestFindingsPlayTests load by name: their hand-checked
-            // numbers need a known, object-free room.
-            BuildGameScene(tuning, "Assets/Scenes/RevealGatingTest.unity", room => room.spawnObjects = false);
 
             EditorBuildSettings.scenes = new[]
             {
-                new EditorBuildSettingsScene("Assets/Scenes/Start.unity", true),
-                new EditorBuildSettingsScene("Assets/Scenes/Gameplay.unity", true),
-                // Must be enabled, not just listed: on this Unity version
-                // (Build Profiles), SceneManager.LoadScene by name only
-                // resolves scenes the active build profile's scene list
-                // marks enabled, even inside the Editor - a disabled entry
-                // fails to load exactly like a missing one (verified live).
-                // It therefore does ship as an extra, otherwise-dead scene
-                // in a real Player build - see BuildRevealGatingTestScene's
-                // comment for why RevealGatingTests needs it loadable by name.
-                new EditorBuildSettingsScene("Assets/Scenes/RevealGatingTest.unity", true),
+                new EditorBuildSettingsScene(GameScenePath, true),
             };
 
             AssetDatabase.SaveAssets();
-            Debug.Log("BuildScenes complete: Start.unity, Gameplay.unity, RevealGatingTest.unity, build list set.");
+            Debug.Log("BuildScenes complete: Game.unity, build list set.");
         }
 
         private static TuningAsset LoadOrCreateTuning()
@@ -131,52 +118,6 @@ namespace EchoLocation.EditorTools
             return mat;
         }
 
-        private static void BuildStartScene()
-        {
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            var camGo = new GameObject("Camera");
-            camGo.tag = "MainCamera"; // Camera.main (CaptureTool, phase 8) requires this tag - never auto-set by new GameObject()
-            var cam = camGo.AddComponent<Camera>();
-            cam.orthographic = true;
-            cam.orthographicSize = 9f;
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Color.black;
-            cam.transform.position = new Vector3(0, 0, -10);
-
-            var eventSystemGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-
-            var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            var canvas = canvasGo.GetComponent<Canvas>();
-            // ScreenSpaceCamera, not Overlay: an Overlay canvas composites
-            // straight to the display and is invisible to Camera.Render()
-            // into a RenderTexture - confirmed by phase-8 screenshot capture
-            // reading solid black under Overlay. Camera mode renders through
-            // the camera like everything else, which is what both the
-            // in-game HUD and the store screenshots need.
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = cam;
-            canvas.planeDistance = 1f;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-
-            var safeArea = CreateSafeArea(canvasGo.transform);
-
-            var title = CreateText(safeArea, "Title", new Vector2(0, 150), 64);
-            var headphones = CreateText(safeArea, "Headphones", new Vector2(0, 50), 32);
-            var startButton = CreateButton(safeArea, "StartButton", new Vector2(0, -150), new Vector2(300, 100), Strings.Get(StringKey.StartButton));
-
-            var startScreenGo = new GameObject("StartScreen", typeof(StartScreen));
-            var startScreen = startScreenGo.GetComponent<StartScreen>();
-            startScreen.titleText = title;
-            startScreen.headphonesText = headphones;
-            startScreen.startButton = startButton;
-
-            Directory.CreateDirectory("Assets/Scenes");
-            EditorSceneManager.SaveScene(scene, "Assets/Scenes/Start.unity");
-        }
-
         // The game scene (room, player, wave, reveal, audio, HUD); configureRoom
         // picks the room it plays in.
         private static void BuildGameScene(TuningAsset tuning, string path, System.Action<RoomBuilder> configureRoom)
@@ -202,7 +143,7 @@ namespace EchoLocation.EditorTools
             cameraGo.tag = "MainCamera"; // Camera.main (CaptureTool, phase 8) requires this tag - never auto-set by new GameObject()
             var cameraRig = cameraGo.GetComponent<CameraRig>();
             cameraRig.target = player.transform;
-            cameraGo.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor; // matches Start scene - no Skybox render/bake
+            cameraGo.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor; // no Skybox render/bake
 
             var waveSystemGo = new GameObject("WaveSystem", typeof(WaveSystem));
             var waveSystem = waveSystemGo.GetComponent<WaveSystem>();
@@ -244,9 +185,9 @@ namespace EchoLocation.EditorTools
 
             var canvasGo = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = canvasGo.GetComponent<Canvas>();
-            // See BuildStartScene's comment: ScreenSpaceCamera, not Overlay,
-            // so the HUD renders through the camera (store screenshots and
-            // any future in-camera capture otherwise read it as invisible).
+            // ScreenSpaceCamera, not Overlay: an Overlay canvas composites
+            // straight to the display and is invisible to Camera.Render()
+            // into a RenderTexture (store screenshots read solid black).
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.worldCamera = cameraGo.GetComponent<Camera>();
             canvas.planeDistance = 1f;
@@ -268,7 +209,6 @@ namespace EchoLocation.EditorTools
             var bootstrapGo = new GameObject("GameBootstrap", typeof(GameBootstrap));
             var bootstrap = bootstrapGo.GetComponent<GameBootstrap>();
             bootstrap.room = room;
-            bootstrap.loadLevel = !path.EndsWith("RevealGatingTest.unity");
             bootstrap.waveSystem = waveSystem;
             bootstrap.waveRendererGpu = waveRendererGpu;
             bootstrap.surfaceMemoryGpu = surfaceMemoryGpu;

@@ -72,7 +72,7 @@ namespace EchoLocation.EditorTools
 
             var options = new BuildPlayerOptions
             {
-                scenes = new[] { "Assets/Scenes/Start.unity", "Assets/Scenes/Gameplay.unity" },
+                scenes = new[] { "Assets/Scenes/Game.unity" },
                 locationPathName = path,
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
@@ -156,7 +156,7 @@ namespace EchoLocation.EditorTools
 
             var options = new BuildPlayerOptions
             {
-                scenes = new[] { "Assets/Scenes/Start.unity", "Assets/Scenes/Gameplay.unity" },
+                scenes = new[] { "Assets/Scenes/Game.unity" },
                 locationPathName = path,
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
@@ -208,7 +208,7 @@ namespace EchoLocation.EditorTools
 
             var options = new BuildPlayerOptions
             {
-                scenes = new[] { "Assets/Scenes/Start.unity", "Assets/Scenes/Gameplay.unity" },
+                scenes = new[] { "Assets/Scenes/Game.unity" },
                 locationPathName = path,
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
@@ -294,8 +294,7 @@ namespace EchoLocation.EditorTools
 
             EditorBuildSettings.scenes = new[]
             {
-                new EditorBuildSettingsScene("Assets/Scenes/Start.unity", true),
-                new EditorBuildSettingsScene("Assets/Scenes/Gameplay.unity", true),
+                new EditorBuildSettingsScene("Assets/Scenes/Game.unity", true),
             };
         }
 
@@ -368,9 +367,9 @@ namespace EchoLocation.EditorTools
             }
 
             var scenes = EditorBuildSettings.scenes;
-            if (scenes.Length != 2 || !scenes[0].path.EndsWith("Start.unity") || !scenes[1].path.EndsWith("Gameplay.unity"))
+            if (scenes.Length != 1 || !scenes[0].path.EndsWith("Game.unity"))
             {
-                problems.Add("build scene list is not exactly [Start.unity, Gameplay.unity]");
+                problems.Add("build scene list is not exactly [Game.unity] (the game has one scene)");
             }
 
             if (EditorUserBuildSettings.androidCreateSymbols == AndroidCreateSymbols.Disabled)
@@ -457,8 +456,7 @@ namespace EchoLocation.EditorTools
 
             EditorBuildSettings.scenes = new[]
             {
-                new EditorBuildSettingsScene("Assets/Scenes/Start.unity", true),
-                new EditorBuildSettingsScene("Assets/Scenes/Gameplay.unity", true),
+                new EditorBuildSettingsScene("Assets/Scenes/Game.unity", true),
             };
         }
 
@@ -493,9 +491,9 @@ namespace EchoLocation.EditorTools
             // preflight failure. Tracked in docs/OPEN-QUESTIONS.md.
 
             var scenes = EditorBuildSettings.scenes;
-            if (scenes.Length != 2 || !scenes[0].path.EndsWith("Start.unity") || !scenes[1].path.EndsWith("Gameplay.unity"))
+            if (scenes.Length != 1 || !scenes[0].path.EndsWith("Game.unity"))
             {
-                problems.Add("build scene list is not exactly [Start.unity, Gameplay.unity]");
+                problems.Add("build scene list is not exactly [Game.unity] (the game has one scene)");
             }
 
             return problems;

@@ -8,7 +8,7 @@ using EchoLocation.Game;
 namespace EchoLocation.Tests
 {
     // Regression test for a real stage 2 bug: a voice press in the real
-    // Gameplay scene crashed the first echo (an uninitialized SurfaceMemory
+    // game scene crashed the first echo (an uninitialized SurfaceMemory
     // was still being driven). Exercises the scene end to end through the
     // real voice button wiring, the one path none of SurfaceMemoryGpuTests's
     // hand-built fixtures goes through. Since stage 6 there is no flag to
@@ -21,7 +21,7 @@ namespace EchoLocation.Tests
         public IEnumerator SetUp()
         {
             LevelSession.ForcedLevelId = "22-hotel";
-            SceneManager.LoadScene("Gameplay");
+            TestScenes.LoadGame();
             yield return null;
             yield return null; // let Awake/Start finish wiring the scene
 
@@ -35,7 +35,7 @@ namespace EchoLocation.Tests
             LevelSession.ForcedLevelId = null;
             // This fixture sorts immediately before ReflectivityRevealTests,
             // which builds its own room straight into the active scene rather
-            // than loading one - so the Gameplay scene loaded above would
+            // than loading one - so the game scene loaded above would
             // leave a second set of wall colliders for its raycasts to hit.
             foreach (var go in SceneManager.GetActiveScene().GetRootGameObjects())
             {
