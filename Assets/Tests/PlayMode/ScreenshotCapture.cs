@@ -28,6 +28,16 @@ namespace EchoLocation.Tests
     {
         private static string OutDir => ArtifactPaths.Dir("store-art", "screenshots");
 
+        // Camera.Render under -nographics (CI) has no graphics device and
+        // segfaults the editor (seen again 18 Dec, once the exit became a
+        // star sprite): only capture where there is a real device.
+        [SetUp]
+        public void NeedsAGraphicsDevice()
+        {
+            Assume.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(UnityEngine.Rendering.GraphicsDeviceType.Null),
+                "screenshots need a graphics device (not -nographics)");
+        }
+
         [TearDown]
         public void TearDown()
         {
