@@ -1,4 +1,5 @@
 using UnityEngine;
+using EchoLocation.Core;
 using UnityEngine.UI;
 
 namespace EchoLocation.Game
@@ -109,8 +110,11 @@ namespace EchoLocation.Game
             r.sizeDelta = size;
         }
 
+        // START continues the run: the first level not yet passed (level 1
+        // in a new game). Any other level is picked in the level select.
         private void OnStartClicked()
         {
+            LevelSession.CurrentIndex = LevelProgress.FirstUnpassed(LevelSession.Count, LevelSession.IsPassed);
             GameBootstrap.Play();
         }
     }

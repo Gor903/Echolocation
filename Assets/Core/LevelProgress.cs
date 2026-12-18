@@ -4,18 +4,20 @@ namespace EchoLocation.Core
 {
     public enum LevelState { Passed, Open, Locked }
 
-    // Which levels the level select lets the player start. A level is
-    // passed once it has been finished (any stars). The first level is
-    // always open, and finishing a level opens the next one. Everything
-    // else is locked.
+    // Which levels the level select lets the player start. Levels open
+    // strictly one after another (Gor, 18 Dec): the first level is always
+    // open, and finishing a level opens the next one. A level only counts
+    // as passed when every level before it is passed too, so stars won out
+    // of order (when any level could be picked) open nothing until the
+    // player gets there.
     public static class LevelProgress
     {
         public static LevelState StateOf(int index, Func<int, bool> passed)
         {
             if (index < 0) return LevelState.Locked;
-            if (passed(index)) return LevelState.Passed;
-            if (index == 0 || passed(index - 1)) return LevelState.Open;
-            return LevelState.Locked;
+            for (int i = 0; i < index; i++)
+                if (!passed(i)) return LevelState.Locked;
+            return passed(index) ? LevelState.Passed : LevelState.Open;
         }
 
         public static bool CanPlay(int index, Func<int, bool> passed) => StateOf(index, passed) != LevelState.Locked;

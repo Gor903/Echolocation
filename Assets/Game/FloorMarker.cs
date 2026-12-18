@@ -4,7 +4,7 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // Something on the floor: the exit (a warm pulsing star), a key (small
+    // Something on the floor: the exit (warm square, heartbeat light), a key (small
     // pink diamond) or a pressure plate (teal square). Like a wall, it is
     // dark until a wave reaches it with a clear line from the press point;
     // then it lights (with a soft chime from where it is), holds, fades,
@@ -33,20 +33,17 @@ namespace EchoLocation.Game
         // down, or a latched plate).
         public bool ForceLit { get; set; }
 
-        // The exit only (CreateGoal): once found it never fades out but
-        // keeps pulsing like a star, and from the start it gives a soft
+        // The exit only (CreateGoal): lights only when its echo is back at
+        // the player, its light beats like a heart, and from the start it gives a soft
         // twinkle every BeaconSeconds that the player can follow by ear
         // (louder when near, panned left/right, muffled behind walls).
         public bool IsGoal { get; private set; }
         public bool BeaconOn { get; set; }
         public int BeaconPings { get; private set; }
         public const float BeaconSeconds = 2.5f;
-        private const float GoalFoundFloor = 0.35f;
         private Transform _listener;
         private AudioSource _beacon;
         private float _nextPing;
-        private float _pingAt = float.NegativeInfinity;
-        private float _goalSize;
 
         public static FloorMarker CreateGoal(Transform parent, Vec2 center, float size, TuningAsset tuning, RoomBuilder room, Transform listener)
         {
@@ -54,11 +51,6 @@ namespace EchoLocation.Game
             marker.IsGoal = true;
             marker.BeaconOn = true;
             marker._listener = listener;
-            marker._goalSize = size;
-            // Swap the square for a four-pointed star like the player's,
-            // a little bigger than the square you walk onto.
-            marker._frame.sprite = ProceduralSprites.Star4();
-            marker._glow.sprite = ProceduralSprites.SoftGlow();
             marker._beacon = marker.gameObject.AddComponent<AudioSource>();
             marker._beacon.playOnAwake = false;
             marker._beacon.spatialBlend = 0f;
@@ -119,14 +111,56 @@ namespace EchoLocation.Game
             var poly = Visibility.Compute(origin.ToCore(), _room.Segments, life, _intervals);
             if (!Visibility.IsVisible(poly, _center)) return;
 
-            _revealAt = ClockDriver.EchoClock.Now + distance / Mathf.Max(0.01f, _tuning.waveSpeed);
+            float hitAt = ClockDriver.EchoClock.Now + distance / Mathf.Max(0.01f, _tuning.waveSpeed);
+            if (IsGoal)
+            {
+                // The exit shows only once its echo is back at the player
+                // (Gor, 18 Dec), like a wall: wait for the hit, then for the
+                // echo to travel to the player (UpdateEcho).
+                _goalHitAt = hitAt;
+                _goalEchoAt = float.PositiveInfinity;
+                return;
+            }
+            _revealAt = hitAt;
+            _chimePending = true;
+        }
+
+        // The goal's echo: once the wave hits it, the echo heads for the
+        // player; when it gets there the exit lights, if the player can
+        // see it then and the echo hasn't run out.
+        private float _goalHitAt = float.PositiveInfinity;
+        private float _goalEchoAt = float.PositiveInfinity;
+
+        private void UpdateEcho(float now)
+        {
+            if (_listener == null) return;
+            if (now >= _goalHitAt)
+            {
+                float hit = _goalHitAt;
+                _goalHitAt = float.PositiveInfinity;
+                float back = Vector2.Distance(_listener.position, _center.ToUnity());
+                _goalEchoAt = hit + back / Mathf.Max(0.01f, _tuning.waveSpeed);
+            }
+            if (now < _goalEchoAt) return;
+            _goalEchoAt = float.PositiveInfinity;
+            Vector2 player = _listener.position;
+            float d = Vector2.Distance(player, _center.ToUnity());
+            float life = _tuning.LifeDistance;
+            if (d > life) return;
+            var poly = Visibility.Compute(player.ToCore(), _room.Segments, life, _intervals);
+            if (!Visibility.IsVisible(poly, _center)) return;
+            _revealAt = now;
             _chimePending = true;
         }
 
         public void Update()
         {
-            if (IsGoal) UpdateBeacon();
             float now = ClockDriver.EchoClock.Now;
+            if (IsGoal)
+            {
+                UpdateBeacon();
+                UpdateEcho(now);
+            }
             float age = now - _revealAt;
             if (age < 0f)
             {
@@ -161,7 +195,6 @@ namespace EchoLocation.Game
         {
             if (!BeaconOn || _beacon == null || Time.time < _nextPing) return;
             _nextPing = Time.time + BeaconSeconds;
-            _pingAt = Time.time;
             BeaconPings++;
             if (_listener == null) return;
             Vector2 from = _listener.position;
@@ -191,23 +224,16 @@ namespace EchoLocation.Game
             _glow.color = new Color(c.r, c.g, c.b, 0.45f * brightness * pulse);
         }
 
-        // The exit star: breathes like the player's star (Core.StarPulse),
-        // swells a little with each twinkle, and once found stays faintly
-        // lit instead of fading away.
+        // The exit: the same warm square, its light beating like a heart
+        // (Core.HeartBeat: a strong beat and a softer one, then a rest).
+        // Only the light pulses, never the size (Gor, 18 Dec). It shows
+        // only while lit by an echo, then fades into the trail like a wall.
         private void ApplyGoal(float brightness)
         {
-            if (EverRevealed) brightness = Mathf.Max(brightness, GoalFoundFloor);
-            float pulse = StarPulse.Brightness(Time.time, 1.6f);
-            float ping = Mathf.Exp(-(Time.time - _pingAt) * 4f);
-            float starWorld = _frame.sprite.bounds.size.x;
-            float scale = _goalSize * 1.15f * (0.85f + 0.25f * pulse + 0.2f * ping) / Mathf.Max(0.01f, starWorld);
-            _frame.transform.localScale = new Vector3(scale, scale, 1f);
-            float glowWorld = _glow.sprite.bounds.size.x;
-            float glowScale = _goalSize * 2.6f * (0.8f + 0.3f * pulse + 0.3f * ping) / Mathf.Max(0.01f, glowWorld);
-            _glow.transform.localScale = new Vector3(glowScale, glowScale, 1f);
+            float beat = HeartBeat.Light(Time.time);
             var c = _colour;
-            _frame.color = new Color(c.r, c.g, c.b, brightness * (0.65f + 0.35f * pulse));
-            _glow.color = new Color(c.r, c.g, c.b, brightness * (0.35f + 0.25f * pulse + 0.3f * ping));
+            _frame.color = new Color(c.r, c.g, c.b, brightness * (0.55f + 0.45f * beat));
+            _glow.color = new Color(c.r, c.g, c.b, 0.45f * brightness * (0.3f + 0.7f * beat));
         }
 
         // The exit's little sound: two soft high notes, like a star

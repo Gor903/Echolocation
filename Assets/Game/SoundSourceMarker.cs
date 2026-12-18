@@ -4,15 +4,21 @@ using EchoLocation.Core;
 namespace EchoLocation.Game
 {
     // A sound in the level (a dripping tap, a bell, a clock's tick, a low
-    // hum): a small coloured light that flashes each time it sounds, and
-    // the sound itself, louder when near, panned left/right and muffled
-    // behind walls. LevelRunner decides when it sounds and sends its wave
+    // hum). Each time it sounds, the sound travels at the wave's speed:
+    // when it reaches the player it is heard (louder when near, panned
+    // left/right, muffled behind walls), and the small coloured light
+    // flashes only if the wave got there - within the wave's reach and in
+    // the player's line of sight (Gor, 18 Dec). LevelRunner decides when it sounds and sends its wave
     // (WaveSystem.EmitSource); timed doors use one for their bell.
     public class SoundSourceMarker : MonoBehaviour
     {
         private Vec2 _center;
         private RoomBuilder _room;
+        private TuningAsset _tuning;
         private Transform _listener;
+        // Sounds on their way to the player: when they arrive, and how.
+        private readonly System.Collections.Generic.List<(float at, SourceSound sound, float loudness, bool flash)> _travelling =
+            new System.Collections.Generic.List<(float, SourceSound, float, bool)>();
         private SpriteRenderer _dot;
         private SpriteRenderer _glow;
         private AudioSource _audio;
@@ -21,6 +27,8 @@ namespace EchoLocation.Game
         private readonly System.Collections.Generic.List<VisibleInterval> _intervals = new System.Collections.Generic.List<VisibleInterval>();
 
         public int Plays { get; private set; }
+        // Times the light flashed: the wave reached the player in sight.
+        public int Flashes { get; private set; }
 
         public static Color ColourOf(SourceSound sound)
         {
@@ -33,7 +41,7 @@ namespace EchoLocation.Game
             }
         }
 
-        public static SoundSourceMarker Create(string name, Transform parent, Vec2 center, SourceSound look, RoomBuilder room, Transform listener)
+        public static SoundSourceMarker Create(string name, Transform parent, Vec2 center, SourceSound look, RoomBuilder room, TuningAsset tuning, Transform listener)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -41,6 +49,7 @@ namespace EchoLocation.Game
             var m = go.AddComponent<SoundSourceMarker>();
             m._center = center;
             m._room = room;
+            m._tuning = tuning;
             m._listener = listener;
             m._colour = ColourOf(look);
             m._glow = MakeSprite(go.transform, "Glow", ProceduralSprites.SoftGlow(), 1.4f, 4);
@@ -64,23 +73,48 @@ namespace EchoLocation.Game
             return sr;
         }
 
-        // Plays one sound from here; flash = light up the dot too.
+        // Sounds once from here. It is heard, and (flash) lights the dot,
+        // when its wave reaches the player.
         public void Sound(SourceSound sound, float loudness = 1f, bool flash = true)
         {
             Plays++;
-            if (flash) _flashAt = Time.time;
+            float travel = 0f;
+            if (_listener != null && _tuning != null)
+                travel = Vector2.Distance(_listener.position, _center.ToUnity()) / Mathf.Max(0.01f, _tuning.waveSpeed);
+            _travelling.Add((Time.time + travel, sound, loudness, flash));
+        }
+
+        public void Update()
+        {
+            for (int i = _travelling.Count - 1; i >= 0; i--)
+            {
+                var s = _travelling[i];
+                if (Time.time < s.at) continue;
+                _travelling.RemoveAt(i);
+                Arrive(s.sound, s.loudness, s.flash);
+            }
+            Apply();
+        }
+
+        private void Arrive(SourceSound sound, float loudness, bool flash)
+        {
             if (_listener == null) return;
             Vector2 from = _listener.position;
             Vector2 to = _center.ToUnity();
             float d = Vector2.Distance(from, to);
-            float volume = 0.5f * loudness * Mathf.Lerp(1f, 0.1f, Mathf.Clamp01(d / 14f));
+            float life = _tuning != null ? _tuning.LifeDistance : 7.5f;
             var poly = Visibility.Compute(from.ToCore(), _room.Segments, Mathf.Max(d + 1f, 1f), _intervals);
-            if (!Visibility.IsVisible(poly, _center)) volume *= 0.45f;
+            bool inSight = Visibility.IsVisible(poly, _center);
+            if (flash && inSight && d <= life)
+            {
+                _flashAt = Time.time;
+                Flashes++;
+            }
+            float volume = 0.5f * loudness * Mathf.Lerp(1f, 0.1f, Mathf.Clamp01(d / 14f));
+            if (!inSight) volume *= 0.45f;
             _audio.panStereo = Mathf.Clamp((to.x - from.x) / 5f, -0.85f, 0.85f);
             _audio.PlayOneShot(SourceClips.Get(sound), volume);
         }
-
-        public void Update() => Apply();
 
         private void Apply()
         {

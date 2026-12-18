@@ -27,16 +27,20 @@ namespace EchoLocation.Tests
         }
 
         [Test]
-        public void ALevelPassedOutOfOrder_StaysPassed_AndOpensItsNext()
+        public void ALevelPassedOutOfOrder_OpensNothing_UntilThePlayerGetsThere()
         {
             // Before the level select, any level could be picked.
             var p = Passed(0, 6);
             Assert.AreEqual(LevelState.Open, LevelProgress.StateOf(1, p));
             Assert.AreEqual(LevelState.Locked, LevelProgress.StateOf(2, p));
-            Assert.AreEqual(LevelState.Passed, LevelProgress.StateOf(6, p));
-            Assert.AreEqual(LevelState.Open, LevelProgress.StateOf(7, p));
+            Assert.AreEqual(LevelState.Locked, LevelProgress.StateOf(6, p));
+            Assert.AreEqual(LevelState.Locked, LevelProgress.StateOf(7, p));
             Assert.IsFalse(LevelProgress.CanPlay(5, p));
             Assert.AreEqual(1, LevelProgress.FirstUnpassed(40, p));
+
+            var caughtUp = Passed(0, 1, 2, 3, 4, 5, 6);
+            Assert.AreEqual(LevelState.Passed, LevelProgress.StateOf(6, caughtUp));
+            Assert.AreEqual(LevelState.Open, LevelProgress.StateOf(7, caughtUp));
         }
 
         [Test]
