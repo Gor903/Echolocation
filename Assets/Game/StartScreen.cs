@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace EchoLocation.Game
 {
     // Start screen in the Sonar look: rings behind a star and the spaced
-    // title, the headphones line, then START / LEVEL / SOUND in one row
+    // title, the headphones line, then START / LEVEL / SETTINGS in one row
     // (a second row would fall off a wide phone's screen: the canvas
     // matches width, so the visible height can be ~860 units), and the
     // stars earned so far in the top-right corner. Top-left: CONNECTED or
@@ -20,6 +20,7 @@ namespace EchoLocation.Game
         public Text titleText;
         public Text headphonesText;
         public LevelChoiceButton levelButton;
+        public SettingsButton settingsButton;
 
         private const float RowY = -190f;
 
@@ -80,12 +81,15 @@ namespace EchoLocation.Game
 
             if (startButton == null) return;
             // Clone first, then style: the clones are copies of Start.
-            var sound = SoundChoiceButton.CreateFrom(startButton, Vector2.zero);
+            // Settings opens over the whole start menu (the canvas).
+            var canvas = transform.parent as RectTransform;
+            var settings = SettingsButton.CreateFrom(startButton, canvas);
+            settingsButton = settings;
             var level = LevelChoiceButton.CreateFrom(startButton, Vector2.zero);
             levelButton = level;
             SonarStyle.StyleButton(startButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.StartButton), 410f, new Vector2(-502f, RowY));
             if (level != null) SonarStyle.StyleButton(level.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 365f, new Vector2(-83f, RowY));
-            if (sound != null) SonarStyle.StyleButton(sound.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 575f, new Vector2(419f, RowY));
+            if (settings != null) SonarStyle.StyleButton(settings.GetComponent<Button>(), SonarStyle.Kind.Secondary, Strings.Get(StringKey.Settings), 575f, new Vector2(419f, RowY));
             startButton.onClick.AddListener(OnStartClicked);
         }
 

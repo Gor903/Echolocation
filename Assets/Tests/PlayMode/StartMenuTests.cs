@@ -79,5 +79,47 @@ namespace EchoLocation.Tests
             Assert.IsNull(Object.FindFirstObjectByType<LevelSelect>(), "BACK closes the level select");
             Assert.IsNotNull(Object.FindFirstObjectByType<StartScreen>(), "and the start menu is still there");
         }
+        // Gor, 19 Dec: SETTINGS on the start menu: the sound choice and the
+        // exit twinkle switch, then BACK.
+        [UnityTest]
+        public IEnumerator SettingsButton_OpensSettings_SoundAndExitTwinkle()
+        {
+            var savedSound = SoundSettings.Current;
+            bool savedTwinkle = SoundSettings.ExitTwinkle;
+            try
+            {
+                TestScenes.LoadMenu();
+                yield return null;
+                yield return null;
+
+                var screen = Object.FindFirstObjectByType<StartScreen>();
+                Assert.IsNotNull(screen.settingsButton, "the start menu has a SETTINGS button");
+                screen.settingsButton.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null;
+
+                var settings = Object.FindFirstObjectByType<SettingsScreen>();
+                Assert.IsNotNull(settings, "SETTINGS opens the settings screen");
+                Assert.IsNotNull(settings.soundButton);
+                Assert.IsNotNull(settings.exitTwinkleButton);
+
+                settings.soundButton.onClick.Invoke();
+                Assert.AreEqual(EchoLocation.Core.EchoSounds.Next(savedSound), SoundSettings.Current, "SOUND moves to the next sound");
+
+                settings.exitTwinkleButton.onClick.Invoke();
+                Assert.AreEqual(!savedTwinkle, SoundSettings.ExitTwinkle, "EXIT TWINKLE switches");
+                settings.exitTwinkleButton.onClick.Invoke();
+                Assert.AreEqual(savedTwinkle, SoundSettings.ExitTwinkle, "and back");
+
+                settings.backButton.onClick.Invoke();
+                yield return null;
+                Assert.IsNull(Object.FindFirstObjectByType<SettingsScreen>(), "BACK closes settings");
+                Assert.IsNotNull(Object.FindFirstObjectByType<StartScreen>(), "and the start menu is still there");
+            }
+            finally
+            {
+                SoundSettings.Set(savedSound);
+                SoundSettings.ExitTwinkle = savedTwinkle;
+            }
+        }
     }
 }

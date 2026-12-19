@@ -40,6 +40,10 @@ namespace EchoLocation.Game
         public bool IsGoal { get; private set; }
         public bool BeaconOn { get; set; }
         public int BeaconPings { get; private set; }
+        // Fired with every twinkle, sound on or off (ExitWaves listens).
+        public event System.Action BeaconPinged;
+        public Vec2 Center => _center;
+        public RoomBuilder Room => _room;
         public const float BeaconSeconds = 2.5f;
         private Transform _listener;
         private AudioSource _beacon;
@@ -227,6 +231,7 @@ namespace EchoLocation.Game
             if (!BeaconOn || _beacon == null || Time.time < _nextPing) return;
             _nextPing = Time.time + BeaconSeconds;
             BeaconPings++;
+            BeaconPinged?.Invoke();
             if (_listener == null) return;
             Vector2 from = _listener.position;
             Vector2 to = _center.ToUnity();
@@ -241,6 +246,9 @@ namespace EchoLocation.Game
                 _hintAt = Time.time;
                 _hintStrength = inSight ? 1f : 0.55f;
             }
+            // Settings can switch the twinkle's sound off; the hint light
+            // and the exit's waves (ExitWaves) stay.
+            if (!SoundSettings.ExitTwinkle) return;
             _beacon.panStereo = Mathf.Clamp((to.x - from.x) / 5f, -0.85f, 0.85f);
             _beacon.PlayOneShot(_beacon.clip, volume);
         }

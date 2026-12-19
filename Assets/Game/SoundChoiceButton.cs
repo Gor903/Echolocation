@@ -4,7 +4,7 @@ using EchoLocation.Core;
 
 namespace EchoLocation.Game
 {
-    // "Sound: Water drop" button. Built at runtime by cloning an existing
+    // "Sound: Water drop" button on the settings screen. Built at runtime by cloning an existing
     // menu button (so no scene edits are needed and it keeps the same
     // look); each tap moves to the next sound, saves it, and plays a short
     // preview of the new call.
@@ -13,10 +13,10 @@ namespace EchoLocation.Game
         private Text _label;
         private AudioSource _preview;
 
-        public static SoundChoiceButton CreateFrom(Button template, Vector2 anchoredPosition)
+        public static SoundChoiceButton CreateFrom(Button template, Vector2 anchoredPosition, Transform parent = null)
         {
             if (template == null) return null;
-            var go = Instantiate(template.gameObject, template.transform.parent, false);
+            var go = Instantiate(template.gameObject, parent != null ? parent : template.transform.parent, false);
             go.name = "SoundButton";
             var rect = go.GetComponent<RectTransform>();
             rect.anchoredPosition = anchoredPosition;
