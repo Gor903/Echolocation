@@ -5,9 +5,6 @@ name: android diag apks
 # the Actions artifact service.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-vhi8x8]
-    paths: ['.github/workflows/android-diag.yml', 'Assets/Game/DiagLog.cs', 'Assets/Editor/DiagBuild.cs']
 
 permissions:
   contents: write

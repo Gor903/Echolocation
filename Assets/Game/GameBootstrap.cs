@@ -25,6 +25,11 @@ namespace EchoLocation.Game
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnLaunch()
         {
+            // A fixed 60 FPS, and Android frame pacing (Swappy) off in Player
+            // settings: with pacing on and no target, the S24 Ultra's switch
+            // from 30 Hz to 120 Hz left every frame waiting ~130 ms to be
+            // shown while the game itself took ~5 ms (Gor's phone, 19 Dec).
+            Application.targetFrameRate = 60;
             OpenMenu = true;
             WallsOnlyTestRoom = false;
         }
