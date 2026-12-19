@@ -47,7 +47,6 @@ namespace EchoLocation.Game
         PagePrev,
         PageNext,
         ConnectToDownload,
-        Connected,
         Ok,
         Settings,
         ExitTwinkleLabel,
@@ -116,9 +115,8 @@ namespace EchoLocation.Game
             // Level select page buttons.
             { StringKey.PagePrev, "<" },
             { StringKey.PageNext, ">" },
-            // Box shown when MORE LEVELS finds no internet, and the start menu's connection line.
+            // Box shown when MORE LEVELS finds no internet.
             { StringKey.ConnectToDownload, "Turn on Wi-Fi or mobile data to download new levels" },
-            { StringKey.Connected, "Connected" },
             { StringKey.Ok, "OK" },
             // Settings screen (start menu and pause menu).
             { StringKey.Settings, "Settings" },

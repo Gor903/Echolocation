@@ -8,8 +8,8 @@ namespace EchoLocation.Game
     // title, the headphones line, then START / LEVEL / SETTINGS in one row
     // (a second row would fall off a wide phone's screen: the canvas
     // matches width, so the visible height can be ~860 units), and the
-    // stars earned so far in the top-right corner. Top-left: CONNECTED or
-    // NO CONNECTION (ConnectionLabel), since new levels are downloaded.
+    // stars earned so far in the top-right corner. (The CONNECTED / NO
+    // CONNECTION line was removed, Gor 19 Dec; MORE LEVELS still says so.)
     //
     // Built at runtime inside Game.unity's canvas by GameBootstrap when the
     // scene opens on the menu (there is no separate Start scene): the START
@@ -66,7 +66,6 @@ namespace EchoLocation.Game
                 SonarStyle.Rings(parent, new Vector2(0f, 100f), 6, 91f, 0.16f);
                 SonarStyle.MakeImage(parent, "TitleStar", ProceduralSprites.Star4(), Color.white, new Vector2(56f, 56f), new Vector2(0f, 215f));
                 ShowStarTotal(parent);
-                ConnectionLabel.Build(parent);
             }
 
             if (titleText != null)

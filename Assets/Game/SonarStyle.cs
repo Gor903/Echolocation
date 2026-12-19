@@ -152,7 +152,10 @@ namespace EchoLocation.Game
                     img.type = Image.Type.Simple;
                     img.color = Color.white;
                 }
-                button.transition = Selectable.Transition.ColorTint;
+                // Colours first, then the transition: each setter starts a
+                // fade to the current state's colour, and with the old
+                // colours that fade showed the full white box for a moment:
+                // a fresh BACK button blinked as if pressed (Gor, 19 Dec).
                 var colors = button.colors;
                 colors.normalColor = new Color(1f, 1f, 1f, 0f);
                 colors.highlightedColor = new Color(1f, 1f, 1f, 0f);
@@ -161,6 +164,8 @@ namespace EchoLocation.Game
                 colors.colorMultiplier = 1f;
                 colors.fadeDuration = 0.05f;
                 button.colors = colors;
+                button.transition = Selectable.Transition.ColorTint;
+                SnapTint(img, colors.normalColor);
             }
             else
             {
@@ -174,6 +179,8 @@ namespace EchoLocation.Game
                 // Pressed: the frame fills in.
                 button.transition = Selectable.Transition.SpriteSwap;
                 button.spriteState = new SpriteState { pressedSprite = ProceduralSprites.Frame(0.3f) };
+                // A copy of a Plain button may still carry its clear tint.
+                SnapTint(img, Color.white);
             }
 
             var text = button.GetComponentInChildren<Text>(true);
@@ -188,6 +195,16 @@ namespace EchoLocation.Game
                 Label(text, ButtonFontSize, ink, ButtonSpacing);
                 if (label != null) text.text = Caps(label);
             }
+        }
+
+        // Sets a button's tint at once and stops any fade still running
+        // towards another colour (CrossFadeColor to the colour it already
+        // has just stops the fade).
+        private static void SnapTint(Image img, Color tint)
+        {
+            if (img == null) return;
+            img.canvasRenderer.SetColor(tint);
+            img.CrossFadeColor(tint, 0f, true, true);
         }
 
         // Three four-pointed stars in a row, gold for earned, faint for not.
