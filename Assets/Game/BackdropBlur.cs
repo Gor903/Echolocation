@@ -13,8 +13,14 @@ namespace EchoLocation.Game
     public class BackdropBlur : MonoBehaviour
     {
         private const int Width = 192;     // blurred image width in pixels
-        private const int Radius = 3;      // box blur radius, in those pixels
+        private const int Radius = 2;      // box blur radius, in those pixels
         private const int Passes = 3;      // 3 box passes ~ a Gaussian
+        // Blurring spreads thin lit walls thin, so they get brighter again,
+        // and the tint over them is lighter than the panel's old colour, so
+        // the blurred room actually shows (Gor, 19 Dec: "i saw no blur" with
+        // the old 0.86 tint on top).
+        private const float Gain = 2.2f;
+        private const float TintAlpha = 0.6f;
 
         private RawImage _image;
         private Image _tint;
@@ -54,7 +60,7 @@ namespace EchoLocation.Game
             tintRect.SetSiblingIndex(1);
             _tint = tintGo.AddComponent<Image>();
             _tint.sprite = ProceduralSprites.White();
-            _tint.color = tint;
+            _tint.color = new Color(tint.r, tint.g, tint.b, Mathf.Min(tint.a, TintAlpha));
             _tint.raycastTarget = false;
 
             FillScreen(panel, imageRect);
@@ -131,7 +137,10 @@ namespace EchoLocation.Game
                 tex = new Texture2D(width, height, TextureFormat.RGB24, false);
                 tex.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
                 var pixels = tex.GetPixels32();
+                SaveDebug(pixels, width, height, "1-captured");
                 BoxBlur(pixels, width, height, radius, passes);
+                Brighten(pixels, Gain);
+                SaveDebug(pixels, width, height, "2-blurred");
                 tex.SetPixels32(pixels);
                 tex.wrapMode = TextureWrapMode.Clamp;
                 tex.filterMode = FilterMode.Bilinear;
@@ -145,6 +154,34 @@ namespace EchoLocation.Game
                 RenderTexture.ReleaseTemporary(small);
             }
             return tex;
+        }
+
+        public static void Brighten(Color32[] pixels, float gain)
+        {
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                var c = pixels[i];
+                pixels[i] = new Color32((byte)Mathf.Min(255f, c.r * gain), (byte)Mathf.Min(255f, c.g * gain), (byte)Mathf.Min(255f, c.b * gain), 255);
+            }
+        }
+
+        // Editor only: writes what was captured to the artifacts folder
+        // (blur-debug/), so the capture can be checked without a screenshot.
+        private static void SaveDebug(Color32[] pixels, int width, int height, string name)
+        {
+            if (!Application.isEditor) return;
+            try
+            {
+                var t = new Texture2D(width, height, TextureFormat.RGB24, false);
+                t.SetPixels32(pixels);
+                var png = t.EncodeToPNG();
+                Destroy(t);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(ArtifactPaths.Dir("blur-debug"), name + ".png"), png);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("BackdropBlur debug save failed: " + e.Message);
+            }
         }
 
         // Separable box blur, repeated: rows then columns, edges clamped.
