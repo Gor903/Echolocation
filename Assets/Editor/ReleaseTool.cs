@@ -19,7 +19,12 @@ namespace EchoLocation.EditorTools
         private const string ReleaseApplicationId = "com.gor903.echolocation"; // docs/DECISIONS.md #2 - fixed forever by the first upload
         private static string OutputDir => ArtifactPaths.Dir("Build");
         // LevelSession and SonarStyle load these via Resources.Load; anything else under Resources is dead weight.
-        private static readonly string[] AllowedResourceEntries = { "Levels", "Levels.meta", "Fonts", "Fonts.meta" };
+        // AdUnitIds.json is written by AdIdsBuildStep; BillingMode.json is Unity IAP's chosen Android store.
+        private static readonly string[] AllowedResourceEntries =
+        {
+            "Levels", "Levels.meta", "Fonts", "Fonts.meta",
+            AdSettings.ResourceName + ".json", AdSettings.ResourceName + ".json.meta", "BillingMode.json", "BillingMode.json.meta",
+        };
 
         private const string EnvKeystore = "ECHO_MVP_KEYSTORE";
         private const string EnvKeystorePass = "ECHO_MVP_KEYSTORE_PASS";
@@ -364,6 +369,12 @@ namespace EchoLocation.EditorTools
                         problems.Add($"Assets/Resources/{name} is not a folder the game loads by name - everything under Resources is forced into the build regardless of use");
                     }
                 }
+            }
+
+            // Test IDs in a store build would serve no paid ads (games/CLAUDE.md section 7).
+            if (!AdIdsBuildStep.HasLiveAndroidIds)
+            {
+                problems.Add($"AdMob IDs are not set: {string.Join(", ", AdSettings.AndroidVars)} must all be in the environment (GitHub secrets)");
             }
 
             var scenes = EditorBuildSettings.scenes;

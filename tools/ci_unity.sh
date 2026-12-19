@@ -3,6 +3,7 @@
 #
 #   tools/ci_unity.sh tests      EditMode then PlayMode, categories in CI_EXCLUDE left out
 #   tools/ci_unity.sh release    signed .aab through EchoLocation.EditorTools.ReleaseTool.CIBuildRelease
+#   tools/ci_unity.sh apk        one debug-signed APK, to check the Android build (ads, store) compiles and links
 #
 # Every trap this script steps around cost a CI round on Hypnotic Rings; see unity/_shared/CI.md.
 set -uo pipefail
@@ -21,8 +22,8 @@ fail() { printf '  FAIL  %s\n' "$*" >&2; }
 
 job="${1:-}"
 case "$job" in
-  tests|release|diag) ;;
-  *) echo "usage: $0 tests | release | diag" >&2; exit 2 ;;
+  tests|release|diag|apk) ;;
+  *) echo "usage: $0 tests | release | diag | apk" >&2; exit 2 ;;
 esac
 
 command -v python3 >/dev/null 2>&1 || { apt-get update -qq >/dev/null && apt-get install -y -qq python3 >/dev/null; }
@@ -156,6 +157,26 @@ PY
     return 1
   fi
   ls -l "$ECHOLOCATION_ARTIFACTS"/Build/Echolocation-diag-*.apk
+}
+
+apk() {
+  python3 - "$PROJECT_ROOT/Packages/manifest.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    manifest = json.load(f)
+manifest["dependencies"].pop("com.unity.pipeline", None)
+with open(path, "w") as f:
+    json.dump(manifest, f, indent=2)
+    f.write("\n")
+PY
+  unity build-apk -executeMethod EchoLocation.EditorTools.DiagBuild.CIBuildCheckApk
+  if ! ls "$ECHOLOCATION_ARTIFACTS"/Build/Echolocation-check.apk >/dev/null 2>&1; then
+    fail "check apk missing"
+    grep -E "error CS|Exception|DiagBuild|Build FAILED|FAILURE|What went wrong" -A3 "$LOG_DIR/build-apk.log" | tail -60
+    return 1
+  fi
+  ls -l "$ECHOLOCATION_ARTIFACTS"/Build/Echolocation-check.apk
 }
 
 "$job"

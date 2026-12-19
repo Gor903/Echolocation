@@ -68,12 +68,15 @@ jobs:
           ECHOLOCATION_KEYSTORE_PASS: ${{ secrets.ECHOLOCATION_KEYSTORE_PASS }}
           ECHOLOCATION_KEY_ALIAS: ${{ secrets.ECHOLOCATION_KEY_ALIAS }}
           ECHOLOCATION_KEY_PASS: ${{ secrets.ECHOLOCATION_KEY_PASS }}
+          ECHOLOCATION_ADMOB_ANDROID_APP_ID: ${{ secrets.ECHOLOCATION_ADMOB_ANDROID_APP_ID }}
+          ECHOLOCATION_ADMOB_ANDROID_REWARDED_PACK_ID: ${{ secrets.ECHOLOCATION_ADMOB_ANDROID_REWARDED_PACK_ID }}
         run: |
           docker run --rm --shm-size=2g -v "$PWD:/project" -w /project \
             -v "$RUNNER_TEMP/signing:/signing:ro" \
             -e CI -e UNITY_LICENSE -e UNITY_SERIAL -e UNITY_EMAIL -e UNITY_PASSWORD \
             -e ECHOLOCATION_KEYSTORE=/signing/upload.keystore \
             -e ECHOLOCATION_KEYSTORE_PASS -e ECHOLOCATION_KEY_ALIAS -e ECHOLOCATION_KEY_PASS \
+            -e ECHOLOCATION_ADMOB_ANDROID_APP_ID -e ECHOLOCATION_ADMOB_ANDROID_REWARDED_PACK_ID \
             "$UNITY_IMAGE" tools/ci_unity.sh release
 
       - name: Drop the upload key

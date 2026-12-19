@@ -28,5 +28,30 @@ namespace EchoLocation.EditorTools
             CloudLevels.ClearForTests();
             Debug.Log("Cloud levels test: downloaded levels deleted from " + CloudLevels.Dir);
         }
+    
+        // Paid packs (Gor, 19 Dec): move the pack clock to try early access
+        // (BUY, the editor's fake store) and then the ad unlock (WATCH AD,
+        // granted at once in the editor). Resets when Unity reloads scripts.
+        [MenuItem("EchoLocation/Cloud levels/Packs: pretend 7 days later")]
+        public static void SevenDaysLater() => ShiftDays(7);
+
+        [MenuItem("EchoLocation/Cloud levels/Packs: pretend 1 day later")]
+        public static void OneDayLater() => ShiftDays(1);
+
+        [MenuItem("EchoLocation/Cloud levels/Packs: back to today")]
+        public static void BackToToday() => ShiftDays(-CloudLevels.DebugDayOffset);
+
+        [MenuItem("EchoLocation/Cloud levels/Packs: forget bought and ad-unlocked packs")]
+        public static void ForgetUnlocks()
+        {
+            PackOwnership.ClearForTests();
+            Debug.Log("Cloud levels test: no pack is bought or unlocked now (downloaded ones stay; delete them too to see the offer).");
+        }
+
+        private static void ShiftDays(int days)
+        {
+            CloudLevels.DebugDayOffset += days;
+            Debug.Log($"Cloud levels test: pack clock is {CloudLevels.DebugDayOffset} days ahead ({CloudLevels.ServerNowUtc:yyyy-MM-dd}).");
+        }
     }
 }

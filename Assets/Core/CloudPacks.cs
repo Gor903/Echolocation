@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace EchoLocation.Core
@@ -17,6 +18,17 @@ namespace EchoLocation.Core
         // format leaves the pack alone until it is updated from the store.
         public int Format = LevelData.FormatVersion;
         public List<string> Levels = new List<string>();
+        // Paid early access (Gor, 19 Dec): the UTC day the pack comes out.
+        // None means a free pack (levels) or one coming at an unknown date (no levels yet).
+        public DateTime? Release;
+        // The store's one-time product that buys the pack in its early-access week.
+        public string Product;
+        // How long after Release only buying unlocks it; then one rewarded ad does.
+        public int EarlyAccessDays = PackAccess.DefaultEarlyAccessDays;
+        // Planned number of levels, for "41-80" while the pack is still being written.
+        public int Size;
+
+        public bool IsPaid => Release.HasValue;
     }
 
     // Reads and writes the pack list. The same shape is used for the index
@@ -40,6 +52,8 @@ namespace EchoLocation.Core
             if (obj == null) throw new LevelFormatException($"{where}: must be one {{ ... }} object");
             if (obj.TryGetValue("format", out var f) && f is double fd && fd > FormatVersion)
                 throw new LevelFormatException($"{where}: index format {fd} is newer than this game understands");
+            int earlyDays = PackAccess.DefaultEarlyAccessDays;
+            if (obj.TryGetValue("earlyAccessDays", out var ed) && ed is double edd && edd >= 0) earlyDays = (int)edd;
             if (!obj.TryGetValue("packs", out var raw) || !(raw is List<object> list))
                 throw new LevelFormatException($"{where}: \"packs\" list is missing");
 
@@ -56,7 +70,25 @@ namespace EchoLocation.Core
                 if (!seenPacks.Add(pack.Id)) throw new LevelFormatException($"{where}: pack \"{pack.Id}\" is listed twice");
                 if (p.TryGetValue("version", out var v) && v is double vd) pack.Version = (int)vd;
                 if (p.TryGetValue("format", out var pf) && pf is double pfd) pack.Format = (int)pfd;
-                if (!p.TryGetValue("levels", out var lv) || !(lv is List<object> levels) || levels.Count == 0)
+                pack.EarlyAccessDays = earlyDays;
+                if (p.TryGetValue("size", out var sz) && sz is double szd && szd > 0) pack.Size = (int)szd;
+                if (p.TryGetValue("earlyAccessDays", out var ped) && ped is double pedd && pedd >= 0) pack.EarlyAccessDays = (int)pedd;
+                if (p.TryGetValue("release", out var rel))
+                {
+                    if (!(rel is string rs) || !TryParseDay(rs, out var day))
+                        throw new LevelFormatException($"{where}: pack \"{pack.Id}\" release must be a \"YYYY-MM-DD\" date");
+                    pack.Release = day;
+                }
+                if (p.TryGetValue("product", out var prod))
+                {
+                    pack.Product = prod as string;
+                    if (!IsSafeProductId(pack.Product))
+                        throw new LevelFormatException($"{where}: pack \"{pack.Id}\" product \"{pack.Product}\" must be lower-case letters, digits, \"_\" and \".\"");
+                }
+                if (pack.Release.HasValue && pack.Product == null)
+                    throw new LevelFormatException($"{where}: pack \"{pack.Id}\" has a release date but no \"product\" to sell");
+                // An empty list is a pack announced before its levels are ready.
+                if (!p.TryGetValue("levels", out var lv) || !(lv is List<object> levels))
                     throw new LevelFormatException($"{where}: pack \"{pack.Id}\" has no \"levels\"");
                 foreach (var l in levels)
                 {
@@ -80,7 +112,12 @@ namespace EchoLocation.Core
                 sb.Append(first ? "\n" : ",\n");
                 first = false;
                 sb.Append("    { \"id\": \"").Append(p.Id).Append("\", \"version\": ").Append(p.Version)
-                  .Append(", \"format\": ").Append(p.Format).Append(", \"levels\": [");
+                  .Append(", \"format\": ").Append(p.Format);
+                if (p.Release.HasValue) sb.Append(", \"release\": \"").Append(p.Release.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('"');
+                if (p.Product != null) sb.Append(", \"product\": \"").Append(p.Product).Append('"');
+                if (p.Size > 0) sb.Append(", \"size\": ").Append(p.Size);
+                if (p.EarlyAccessDays != PackAccess.DefaultEarlyAccessDays) sb.Append(", \"earlyAccessDays\": ").Append(p.EarlyAccessDays);
+                sb.Append(", \"levels\": [");
                 for (int i = 0; i < p.Levels.Count; i++)
                 {
                     if (i > 0) sb.Append(", ");
@@ -90,6 +127,24 @@ namespace EchoLocation.Core
             }
             sb.Append("\n  ]\n}\n");
             return sb.ToString();
+        }
+
+        // "2027-01-05" as midnight UTC that day.
+        public static bool TryParseDay(string text, out DateTime day) =>
+            DateTime.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out day);
+
+        // Google Play and the App Store both accept these product ids.
+        public static bool IsSafeProductId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 100) return false;
+            if (!(id[0] >= 'a' && id[0] <= 'z') && !(id[0] >= '0' && id[0] <= '9')) return false;
+            foreach (char c in id)
+            {
+                bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
+                if (!ok) return false;
+            }
+            return true;
         }
 
         // Ids become file names on the phone and parts of the download
@@ -116,6 +171,11 @@ namespace EchoLocation.Core
         // A pack that needs a newer world format is skipped (NeedsUpdate),
         // and so are the new packs after it (they would follow a gap).
         public static List<CloudPack> ToFetch(IList<CloudPack> remote, IList<CloudPack> installed, bool fetchNew, out bool needsUpdate)
+            => ToFetch(remote, installed, fetchNew, null, out needsUpdate);
+
+        // `mayInstall` says whether a new pack is free or unlocked (PackAccess);
+        // the first new pack it refuses stops the list, like a format gap.
+        public static List<CloudPack> ToFetch(IList<CloudPack> remote, IList<CloudPack> installed, bool fetchNew, Func<CloudPack, bool> mayInstall, out bool needsUpdate)
         {
             needsUpdate = false;
             var result = new List<CloudPack>();
@@ -134,6 +194,11 @@ namespace EchoLocation.Core
                     continue;
                 }
                 if (!fetchNew || gap) continue;
+                if (pack.Levels.Count == 0 || (mayInstall != null && !mayInstall(pack)))
+                {
+                    gap = true;
+                    continue;
+                }
                 if (readable) result.Add(pack);
                 else
                 {

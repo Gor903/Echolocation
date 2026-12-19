@@ -52,6 +52,25 @@ namespace EchoLocation.Game
         ExitTwinkleLabel,
         SwitchOn,
         SwitchOff,
+        PackLevels,
+        PackComingOn,
+        PackComingSoon,
+        PackEarlyAccess,
+        PackEarlyAccessLastDay,
+        PackFreeWithAd,
+        PackFree,
+        PackAfterPrevious,
+        BuyPack,
+        BuyPackNoPrice,
+        WatchAd,
+        AdNotReady,
+        StoreUnavailable,
+        PurchasePending,
+        PurchaseFailed,
+        RestorePurchases,
+        PurchasesRestored,
+        Close,
+        Privacy,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -124,6 +143,29 @@ namespace EchoLocation.Game
             { StringKey.ExitTwinkleLabel, "Exit twinkle" },
             { StringKey.SwitchOn, "On" },
             { StringKey.SwitchOff, "Off" },
+            // Level packs box (PackOfferPanel). {0} level range "41-80".
+            { StringKey.PackLevels, "Levels {0}" },
+            // {0} release day "5 Jan".
+            { StringKey.PackComingOn, "Coming {0}" },
+            { StringKey.PackComingSoon, "Coming soon" },
+            // {0} days until one ad unlocks it.
+            { StringKey.PackEarlyAccess, "Early access · free with an ad in {0} days" },
+            { StringKey.PackEarlyAccessLastDay, "Early access · free with an ad tomorrow" },
+            { StringKey.PackFreeWithAd, "Free · watch one ad" },
+            { StringKey.PackFree, "Free" },
+            { StringKey.PackAfterPrevious, "Opens after the pack before it" },
+            // {0} store price "$0.99".
+            { StringKey.BuyPack, "Buy {0}" },
+            { StringKey.BuyPackNoPrice, "Buy" },
+            { StringKey.WatchAd, "Watch ad" },
+            { StringKey.AdNotReady, "No ad right now. Try again soon" },
+            { StringKey.StoreUnavailable, "Store not available. Try again soon" },
+            { StringKey.PurchasePending, "Payment pending. The pack opens when it clears" },
+            { StringKey.PurchaseFailed, "Purchase did not go through" },
+            { StringKey.RestorePurchases, "Restore purchases" },
+            { StringKey.PurchasesRestored, "Purchases restored" },
+            { StringKey.Close, "Close" },
+            { StringKey.Privacy, "Privacy" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()

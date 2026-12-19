@@ -12,7 +12,8 @@ namespace EchoLocation.Game
     // Tapping a passed or open level plays it at once.
     // Forty levels to a page; < and > at the sides turn pages once packs
     // were downloaded. MORE LEVELS (top right, always there) downloads any
-    // new packs (CloudLevels).
+    // new packs (CloudLevels), or shows the packs to come and how to unlock
+    // the next one (PackOfferPanel).
     //
     // Built at runtime over the start menu (no scene of its own); BACK
     // closes it again.
@@ -123,12 +124,7 @@ namespace EchoLocation.Game
                 if (this == null) return; // closed while loading
                 if (outcome == CloudLevels.Outcome.Added)
                 {
-                    var canvas = _canvas;
-                    var template = _template;
-                    var onClose = _onClose;
-                    _onClose = null;
-                    Destroy(gameObject);
-                    Open(canvas, template, onClose, firstNew / PageSize);
+                    Reopen(firstNew);
                     return;
                 }
                 if (outcome == CloudLevels.Outcome.Offline)
@@ -137,8 +133,26 @@ namespace EchoLocation.Game
                     ConnectionPrompt.Show(transform as RectTransform, _template, LoadMore);
                     return;
                 }
+                if (outcome == CloudLevels.Outcome.Locked)
+                {
+                    SetMoreLabel(StringKey.MoreLevels);
+                    PackOfferPanel.Show(transform as RectTransform, _template, Reopen);
+                    return;
+                }
                 SetMoreLabel(MessageFor(outcome));
             });
+        }
+
+        // Rebuilt with the new levels, on the page of the first new one.
+        private void Reopen(int firstNew)
+        {
+            if (this == null) return;
+            var canvas = _canvas;
+            var template = _template;
+            var onClose = _onClose;
+            _onClose = null;
+            Destroy(gameObject);
+            Open(canvas, template, onClose, firstNew / PageSize);
         }
 
         public static StringKey MessageFor(CloudLevels.Outcome outcome)
