@@ -32,5 +32,23 @@ namespace EchoLocation.Game
         }
 
         public static string Label(EchoSound sound) => $"{Strings.Get(StringKey.SoundLabel)}: {DisplayName(sound)}";
+
+        // The exit's twinkle every 2.5 s (FloorMarker's beacon), on by
+        // default. Off silences only the sound: the hint light beside the
+        // player and the exit's waves stay.
+        private const string ExitTwinkleKey = "exitTwinkle";
+
+        public static bool ExitTwinkle
+        {
+            get => PlayerPrefs.GetInt(ExitTwinkleKey, 1) != 0;
+            set
+            {
+                PlayerPrefs.SetInt(ExitTwinkleKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        public static string ExitTwinkleLabel(bool on) =>
+            $"{Strings.Get(StringKey.ExitTwinkleLabel)}: {Strings.Get(on ? StringKey.SwitchOn : StringKey.SwitchOff)}";
     }
 }

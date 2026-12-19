@@ -49,6 +49,10 @@ namespace EchoLocation.Game
         ConnectToDownload,
         Connected,
         Ok,
+        Settings,
+        ExitTwinkleLabel,
+        SwitchOn,
+        SwitchOff,
     }
 
     // One table per language. v1 ships English only (docs/DECISIONS.md), but
@@ -116,6 +120,12 @@ namespace EchoLocation.Game
             { StringKey.ConnectToDownload, "Turn on Wi-Fi or mobile data to download new levels" },
             { StringKey.Connected, "Connected" },
             { StringKey.Ok, "OK" },
+            // Settings screen (start menu and pause menu).
+            { StringKey.Settings, "Settings" },
+            // The exit's twinkle every 2.5 s: "Exit twinkle: On".
+            { StringKey.ExitTwinkleLabel, "Exit twinkle" },
+            { StringKey.SwitchOn, "On" },
+            { StringKey.SwitchOff, "Off" },
         };
 
         private static readonly Dictionary<SystemLanguage, Dictionary<StringKey, string>> ByLanguage = new()

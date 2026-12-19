@@ -5,7 +5,7 @@ using UnityEngine.UI;
 namespace EchoLocation.Game
 {
     // Pause menu in the Sonar look: PAUSED over a dark panel, then
-    // RESUME / RESTART LEVEL / SOUND / QUIT TO MENU stacked in the middle.
+    // RESUME / RESTART LEVEL / SETTINGS / QUIT TO MENU stacked in the middle.
     // The Restart button belongs to the level, so LevelRunner hands it in
     // with AddRestart and the column is laid out again.
     public class PauseOverlay : MonoBehaviour
@@ -21,15 +21,17 @@ namespace EchoLocation.Game
         private const float ButtonWidth = 640f;
         private const float Pitch = 132f;
         private Button _restart;
-        private Button _sound;
+        private Button _settings;
+        public SettingsButton settingsButton;
         private Text _title;
 
         public void Awake()
         {
             if (quitButton != null)
             {
-                var sound = SoundChoiceButton.CreateFrom(quitButton, Vector2.zero);
-                if (sound != null) _sound = sound.GetComponent<Button>();
+                // Settings opens inside the pause panel, so it hides with it.
+                settingsButton = SettingsButton.CreateFrom(quitButton, panel != null ? panel.GetComponent<RectTransform>() : null);
+                if (settingsButton != null) _settings = settingsButton.GetComponent<Button>();
             }
             if (panel != null)
             {
@@ -56,7 +58,7 @@ namespace EchoLocation.Game
             var column = new List<(Button button, SonarStyle.Kind kind, string label)>();
             if (resumeButton != null) column.Add((resumeButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.PauseResume)));
             if (_restart != null) column.Add((_restart, SonarStyle.Kind.Secondary, Strings.Get(StringKey.RestartLevel)));
-            if (_sound != null) column.Add((_sound, SonarStyle.Kind.Secondary, null));
+            if (_settings != null) column.Add((_settings, SonarStyle.Kind.Secondary, Strings.Get(StringKey.Settings)));
             if (quitButton != null) column.Add((quitButton, SonarStyle.Kind.Plain, Strings.Get(StringKey.PauseQuit)));
 
             // Title above, buttons below, the whole block centred.

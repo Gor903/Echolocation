@@ -66,6 +66,7 @@ namespace EchoLocation.Game
         public int KeysHeld => _keysHeld.Count;
         public LevelData Level => _level;
         public FloorMarker Exit => _exit;
+        public ExitWaves ExitWaves { get; private set; }
         public float LevelTime => _levelTime;
         public int SourceWaves { get; private set; }
 
@@ -79,6 +80,10 @@ namespace EchoLocation.Game
             _waves = waves;
             var listener = player != null ? player.transform : null;
             _exit = FloorMarker.CreateGoal(room.transform, level.Exit.Center, level.Exit.Size, tuning, room, listener);
+            // A faint warm ring from the exit with each twinkle (drawn with
+            // the player's wave material; none in scenes without one).
+            var boot = GetComponent<GameBootstrap>();
+            ExitWaves = ExitWaves.Attach(_exit, tuning, boot != null ? boot.waveRendererGpu : null);
             for (int i = 0; i < level.Sources.Count; i++)
                 _sourceMarkers.Add(SoundSourceMarker.Create($"Source_{i + 1}_{level.Sources[i].Sound}", room.transform,
                     level.Sources[i].Position, level.Sources[i].Sound, room, tuning, listener));

@@ -58,11 +58,8 @@ namespace EchoLocation.Game
             var go = Instantiate(template.gameObject, parent, false);
             go.name = name;
             go.SetActive(true);
-            // The template may carry the LEVEL / SOUND buttons' own behaviour.
-            var choice = go.GetComponent<LevelChoiceButton>();
-            if (choice != null) Destroy(choice);
-            var sound = go.GetComponent<SoundChoiceButton>();
-            if (sound != null) Destroy(sound);
+            // The template may carry the LEVEL / SOUND / SETTINGS buttons' own behaviour.
+            SettingsScreen.StripMenuBehaviour(go);
             var button = go.GetComponent<Button>();
             button.interactable = true;
             button.onClick.RemoveAllListeners();

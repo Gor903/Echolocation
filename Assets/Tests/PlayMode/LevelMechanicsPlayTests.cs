@@ -161,6 +161,52 @@ namespace EchoLocation.Tests
             Assert.AreEqual(0f, exit.HintBrightness, "and fades away");
         }
 
+        // Gor, 19 Dec: the exit sends a visible wave with each twinkle. It
+        // is drawn on its own and is visual only: the player's waves and
+        // the exit's own light are untouched.
+        [UnityTest]
+        public IEnumerator ExitTwinkle_SendsAVisibleWave_ThatRevealsNothing()
+        {
+            yield return Load("01-first-echo");
+            var exit = _boot.Level.Exit;
+            var waves = _boot.Level.ExitWaves;
+            Assert.IsNotNull(waves, "the exit has its wave renderer");
+            Assert.IsFalse(waves.Showing);
+            float until = Time.time + 1.5f;
+            while (Time.time < until && exit.BeaconPings == 0) yield return null;
+            yield return null;
+            Assert.AreEqual(1, waves.Waves, "one wave per twinkle");
+            Assert.IsTrue(waves.Showing, "the ring is out");
+            Assert.AreEqual(0, _boot.waveSystem.ActiveVisibilityWaves.Count, "not one of the player's waves");
+            Assert.AreEqual(0f, exit.Brightness, "the exit's own wave doesn't light it");
+            yield return new WaitForSeconds(_boot.room.tuning.lifeSeconds + 0.2f);
+            Assert.IsFalse(waves.Showing, "gone once the ring's life is over");
+        }
+
+        // Gor, 19 Dec: the twinkle's sound can be switched off in settings;
+        // the twinkle itself (hint light, wave) goes on.
+        [UnityTest]
+        public IEnumerator ExitTwinkleOff_StillTwinkles_WithHintAndWave()
+        {
+            bool saved = SoundSettings.ExitTwinkle;
+            SoundSettings.ExitTwinkle = false;
+            try
+            {
+                yield return Load("01-first-echo");
+                var exit = _boot.Level.Exit;
+                float until = Time.time + 1.5f;
+                while (Time.time < until && exit.BeaconPings == 0) yield return null;
+                yield return new WaitForSeconds(0.2f);
+                Assert.AreEqual(1, exit.BeaconPings);
+                Assert.Greater(exit.HintBrightness, 0.5f, "the hint light still shows");
+                Assert.AreEqual(1, _boot.Level.ExitWaves.Waves, "and the wave still goes out");
+            }
+            finally
+            {
+                SoundSettings.ExitTwinkle = saved;
+            }
+        }
+
         // Gor, 18 Dec: a source's light shows only when its wave reaches
         // the player. In 31-dripping-tap the drip sits beyond two walls.
         [UnityTest]
