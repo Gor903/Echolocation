@@ -6,7 +6,7 @@ namespace EchoLocation.Game
     // Frosted-glass backdrop for the full-screen panels (pause, game over,
     // level complete). Gor (19 Dec) liked the panels but could still read the
     // game through them (level title, player, walls). Capture renders the
-    // game camera once, without any UI, into a small texture, blurs it on the
+    // game camera once, without any UI or the player, into a small texture, blurs it on the
     // CPU and shows it opaque under the panel's own tint. So the HUD under
     // the panel is hidden, the room turns into a soft glow, and the panel
     // looks the same as before. Nothing runs per frame.
@@ -128,6 +128,12 @@ namespace EchoLocation.Game
             var oldTarget = cam.targetTexture;
             var oldActive = RenderTexture.active;
             Texture2D tex = null;
+            // The player is left out of the picture (Gor, 19 Dec: the main
+            // problem was seeing the player behind the panel).
+            var hidden = new System.Collections.Generic.List<Renderer>();
+            foreach (var star in Object.FindObjectsByType<PlayerStar>(FindObjectsSortMode.None))
+                foreach (var r in star.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; hidden.Add(r); }
             try
             {
                 cam.targetTexture = big;
@@ -148,6 +154,7 @@ namespace EchoLocation.Game
             }
             finally
             {
+                foreach (var r in hidden) r.enabled = true;
                 cam.targetTexture = oldTarget;
                 RenderTexture.active = oldActive;
                 RenderTexture.ReleaseTemporary(big);
