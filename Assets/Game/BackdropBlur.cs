@@ -92,6 +92,7 @@ namespace EchoLocation.Game
         public void Capture()
         {
             var tex = Grab(Width, Radius, Passes);
+            HideGameWhileShown();
             if (tex == null)
             {
                 // No camera or no GPU (batch-mode tests): plain ground colour,
@@ -106,12 +107,52 @@ namespace EchoLocation.Game
             _image.color = Color.white;
         }
 
+        // While the panel is up: the player is hidden, and the canvas draws
+        // above every sprite. (With Screen Space - Camera, sprites with a
+        // higher sorting order - the player star is 9 and 11 - drew on top
+        // of the panel: Gor, 19 Dec, "main problem was players visibility".)
+        private const int PanelSortingOrder = 100;
+        private readonly System.Collections.Generic.List<Renderer> _hiddenWhileShown = new System.Collections.Generic.List<Renderer>();
+        private Canvas _raisedCanvas;
+        private int _oldSortingOrder;
+
+        private void HideGameWhileShown()
+        {
+            foreach (var star in FindPlayers())
+                foreach (var r in star.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; _hiddenWhileShown.Add(r); }
+            var canvas = RootCanvas();
+            if (canvas != null && _raisedCanvas == null)
+            {
+                _raisedCanvas = canvas;
+                _oldSortingOrder = canvas.sortingOrder;
+                canvas.sortingOrder = Mathf.Max(canvas.sortingOrder, PanelSortingOrder);
+            }
+        }
+
+        public void OnDisable()
+        {
+            foreach (var r in _hiddenWhileShown) if (r != null) r.enabled = true;
+            _hiddenWhileShown.Clear();
+            if (_raisedCanvas != null) _raisedCanvas.sortingOrder = _oldSortingOrder;
+            _raisedCanvas = null;
+        }
+
+        private Canvas RootCanvas()
+        {
+            var canvas = GetComponentInParent<Canvas>(true);
+            return canvas != null ? canvas.rootCanvas : null;
+        }
+
+        private static PlayerStar[] FindPlayers() => Object.FindObjectsByType<PlayerStar>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
         public void OnDestroy()
         {
+            OnDisable();
             if (_texture != null) Destroy(_texture);
         }
 
-        private static Texture2D Grab(int width, int radius, int passes)
+        private Texture2D Grab(int width, int radius, int passes)
         {
             var cam = Camera.main;
             if (cam == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return null;
@@ -131,9 +172,15 @@ namespace EchoLocation.Game
             // The player is left out of the picture (Gor, 19 Dec: the main
             // problem was seeing the player behind the panel).
             var hidden = new System.Collections.Generic.List<Renderer>();
-            foreach (var star in Object.FindObjectsByType<PlayerStar>(FindObjectsSortMode.None))
+            foreach (var star in FindPlayers())
                 foreach (var r in star.GetComponentsInChildren<Renderer>())
                     if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            // The canvas is Screen Space - Camera, so the game camera draws the
+            // HUD too; switch it off for this one render so the picture is
+            // the room only.
+            var canvas = RootCanvas();
+            bool canvasWasOn = canvas != null && canvas.enabled;
+            if (canvasWasOn) canvas.enabled = false;
             try
             {
                 cam.targetTexture = big;
@@ -155,6 +202,7 @@ namespace EchoLocation.Game
             finally
             {
                 foreach (var r in hidden) r.enabled = true;
+                if (canvasWasOn) canvas.enabled = true;
                 cam.targetTexture = oldTarget;
                 RenderTexture.active = oldActive;
                 RenderTexture.ReleaseTemporary(big);
