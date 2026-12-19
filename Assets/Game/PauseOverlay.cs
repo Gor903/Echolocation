@@ -24,6 +24,7 @@ namespace EchoLocation.Game
         private Button _settings;
         public SettingsButton settingsButton;
         private Text _title;
+        private BackdropBlur _backdrop;
 
         public void Awake()
         {
@@ -37,6 +38,7 @@ namespace EchoLocation.Game
             {
                 var bg = panel.GetComponent<Image>();
                 if (bg != null) bg.color = SonarStyle.Overlay;
+                _backdrop = BackdropBlur.AddTo(panel.GetComponent<RectTransform>());
                 _title = SonarStyle.MakeText(panel.GetComponent<RectTransform>(), "PausedTitle", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200f, 110f));
                 _title.text = SonarStyle.Caps(Strings.Get(StringKey.Paused));
                 SonarStyle.Title(_title, 60, SonarStyle.Ink);
@@ -82,6 +84,7 @@ namespace EchoLocation.Game
         {
             IsPaused = true;
             Time.timeScale = 0f;
+            if (_backdrop != null) _backdrop.Capture();
             SetVisible(true);
         }
 
