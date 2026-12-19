@@ -23,6 +23,10 @@ namespace EchoLocation.Game
         public SettingsButton settingsButton;
 
         private const float RowY = -190f;
+        // START, LEVEL and SETTINGS are all this wide (Gor, 19 Dec: equal
+        // sizes), spanning the same row as before.
+        private const float RowButtonWidth = 450f;
+        private const float RowPitch = 482f;
 
         public static StartScreen Build(RectTransform canvas, Button template)
         {
@@ -87,9 +91,9 @@ namespace EchoLocation.Game
             settingsButton = settings;
             var level = LevelChoiceButton.CreateFrom(startButton, Vector2.zero);
             levelButton = level;
-            SonarStyle.StyleButton(startButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.StartButton), 410f, new Vector2(-502f, RowY));
-            if (level != null) SonarStyle.StyleButton(level.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, 365f, new Vector2(-83f, RowY));
-            if (settings != null) SonarStyle.StyleButton(settings.GetComponent<Button>(), SonarStyle.Kind.Secondary, Strings.Get(StringKey.Settings), 575f, new Vector2(419f, RowY));
+            SonarStyle.StyleButton(startButton, SonarStyle.Kind.Primary, Strings.Get(StringKey.StartButton), RowButtonWidth, new Vector2(-RowPitch, RowY));
+            if (level != null) SonarStyle.StyleButton(level.GetComponent<Button>(), SonarStyle.Kind.Secondary, null, RowButtonWidth, new Vector2(0f, RowY));
+            if (settings != null) SonarStyle.StyleButton(settings.GetComponent<Button>(), SonarStyle.Kind.Secondary, Strings.Get(StringKey.Settings), RowButtonWidth, new Vector2(RowPitch, RowY));
             startButton.onClick.AddListener(OnStartClicked);
         }
 
