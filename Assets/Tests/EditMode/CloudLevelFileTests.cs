@@ -28,7 +28,7 @@ namespace EchoLocation.Tests
         }
 
         private static List<CloudPack> Packs() =>
-            CloudIndex.Parse(File.ReadAllText(Path.Combine(CloudDir, "index.json")), "cloud/levels/index.json");
+            CloudIndex.Parse(File.ReadAllText(Path.Combine(CloudDir, "packs.json")), "cloud/levels/packs.json");
 
         [Test]
         public void EveryPack_PassesTheInstallChecks()
@@ -58,8 +58,33 @@ namespace EchoLocation.Tests
             foreach (var path in Directory.GetFiles(CloudDir, "*.json"))
             {
                 string id = Path.GetFileNameWithoutExtension(path);
-                if (id == "index") continue;
-                Assert.IsTrue(listed.Contains(id), $"cloud/levels/{id}.json is not in index.json");
+                if (id == "index" || id == "packs") continue;
+                Assert.IsTrue(listed.Contains(id), $"cloud/levels/{id}.json is not in packs.json");
+            }
+        }
+
+        // Builds from before paid packs read index.json with the old rules
+        // (every pack has levels); it must keep parsing and keep its packs.
+        [Test]
+        public void OldIndex_StillParses_AndItsPacksComeFirstInPacksJson()
+        {
+            var old = CloudIndex.Parse(File.ReadAllText(Path.Combine(CloudDir, "index.json")), "cloud/levels/index.json");
+            var packs = Packs();
+            for (int i = 0; i < old.Count; i++)
+            {
+                Assert.IsNotEmpty(old[i].Levels, $"{old[i].Id}: old builds refuse a pack with no levels");
+                Assert.AreEqual(old[i].Id, packs[i].Id, "same pack order in both lists");
+            }
+        }
+
+        [Test]
+        public void PaidPacks_HaveTheirOwnProduct()
+        {
+            var products = new HashSet<string>();
+            foreach (var pack in Packs())
+            {
+                if (pack.Product == null) continue;
+                Assert.IsTrue(products.Add(pack.Product), $"{pack.Product} sells two packs");
             }
         }
 

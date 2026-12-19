@@ -85,6 +85,22 @@ open: the signing key has not yet been copied to a second, off-machine
 disk; no real-device install/play session has happened yet (`adb devices`
 has been empty throughout this project).
 
+## 19 Dec 2026 — Paid early access, then free with one ad
+
+Gor: the game ships 40 levels; MORE LEVELS shows the packs to come. A new
+pack of 40 costs $0.99 (one-time store product) for its first 7 days, then
+one rewarded ad unlocks it for good. The list is `cloud/levels/packs.json`
+(release day, product id, early-access days); "now" is the Date header of
+its download, not the phone's clock. Purchases go through Unity IAP 5
+(Google Play, App Store); ads through AdMob 11.7 + UMP consent, copied from
+2048 (IDs from `ECHOLOCATION_ADMOB_*` secrets at build time, Google's test
+IDs otherwise; a release build without live Android IDs fails its
+preflight). Packs are served by GitHub Pages (`pages.yml`) with
+raw.githubusercontent.com as the fallback. Builds from before this read
+`index.json`, which stays as it was. The store listing, privacy policy and
+Data safety answers still say "no ads, no purchases" and must change before
+a build with this ships.
+
 ## Corrections
 
 - 2026-11-30: the first release build omitted `EditorUserBuildSettings.androidCreateSymbols`, so no symbols archive was produced for Play Console's native-crash deobfuscation. Added `AndroidCreateSymbols.Public` to `ReleaseTool.ApplyRelease()` plus a `VerifyRelease()` preflight check, rebuilt. `Build/Echolocation-1.0-1-1.0-v1-IL2CPP.symbols.zip` now exists alongside the AAB; cert owner and permission list re-verified unchanged after the rebuild.

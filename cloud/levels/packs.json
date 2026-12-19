@@ -1,0 +1,48 @@
+// Level packs the game downloads after install (Assets/Game/CloudLevels.cs).
+// The game ships levels 1-40; MORE LEVELS lists the packs below and
+// downloads the next one once it is free or unlocked. Served by GitHub
+// Pages (.github/workflows/pages.yml), raw.githubusercontent.com as fallback.
+//
+// Paid early access (Gor, 19 Dec): a pack with a "release" day (UTC) can
+// only be bought ("product", a one-time product in Play Console and App
+// Store Connect, $0.99) for its first "earlyAccessDays"; after that one
+// rewarded ad unlocks it for good. A pack without "release" is free.
+// "levels": [] announces a pack before its levels are ready ("Coming
+// soon", or "Coming 5 Jan" with a release day); "size" is how many
+// levels it will have, for the "41-80" label.
+//
+// - Each pack's "levels" are world files in this folder (same format as
+//   Assets/Resources/Levels, docs/LEVELS.md), played in this order.
+// - Only add levels at the END of a pack, and only add packs at the end:
+//   players' progress is by position. Don't move a pack's release day
+//   once it is out.
+// - After changing a pack that players may already have, raise its
+//   "version" so their game fetches it again.
+// - "format" is the world file format the pack needs; older games leave it
+//   alone and say "Update the game".
+// index.json is the list builds from before paid packs read; leave it as it is.
+// CloudLevelFileTests checks every file here like the shipped levels.
+{
+  "format": 1,
+  "earlyAccessDays": 7,
+  "packs": [
+    {
+      "id": "pack-41-80",
+      "version": 1,
+      "format": 1,
+      "size": 40,
+      "release": "2026-12-19",
+      "product": "pack_41_80",
+      "levels": [
+        "41-mirror-key",
+        "42-clock-and-red",
+        "43-drip-plate"
+      ]
+    },
+    {
+      "id": "pack-81-120",
+      "size": 40,
+      "levels": []
+    }
+  ]
+}

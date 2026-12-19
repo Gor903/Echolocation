@@ -31,3 +31,10 @@ __pycache__/
 # CI writes builds and test results here inside the container
 /.artifacts/
 /.logs/
+
+# Written at build time from ECHOLOCATION_ADMOB_* env vars (AdIdsBuildStep); ad IDs stay out of the repo
+/Assets/Resources/AdUnitIds.json*
+/Assets/GoogleMobileAds/
+/Assets/GoogleMobileAds.meta
+# Unity IAP writes its Android store choice here on editor load
+/Assets/Resources/BillingMode.json*

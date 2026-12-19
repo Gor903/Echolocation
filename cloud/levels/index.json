@@ -1,3 +1,6 @@
+// The pack list read by builds from before paid packs (19 Dec). Newer
+// builds read packs.json; keep this file as it is.
+//
 // Level packs the game downloads after install (Assets/Game/CloudLevels.cs).
 // The game ships levels 1-40. When a player reaches the last level they
 // have and taps MORE LEVELS, it downloads the next pack listed here.

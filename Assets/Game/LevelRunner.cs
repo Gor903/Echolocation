@@ -533,6 +533,16 @@ namespace EchoLocation.Game
                     ConnectionPrompt.Show(panel, button, () => LoadMoreLevels(button, panel));
                     return;
                 }
+                if (outcome == CloudLevels.Outcome.Locked)
+                {
+                    if (label != null) label.text = SonarStyle.Caps(Strings.Get(StringKey.MoreLevels));
+                    PackOfferPanel.Show(panel, button, first =>
+                    {
+                        LevelSession.CurrentIndex = first;
+                        Reload();
+                    });
+                    return;
+                }
                 // Tapping again tries again.
                 if (label != null) label.text = SonarStyle.Caps(Strings.Get(LevelSelect.MessageFor(outcome)));
             });

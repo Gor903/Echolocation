@@ -20,6 +20,13 @@ namespace EchoLocation.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }
 
+        // One plain debug APK: proves the Android build (AdMob, Unity IAP, their Gradle libraries) still goes through.
+        public static void CIBuildCheckApk()
+        {
+            bool ok = Build("com.gor903.echolocation.check", "Echolocation check", swappy: true, "Echolocation-check.apk");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
+        }
+
         private static bool Build(string id, string name, bool swappy, string file)
         {
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, id);

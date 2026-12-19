@@ -8,7 +8,9 @@ namespace EchoLocation.Game
     //  - SOUND: <name>: the player's call/echo sound; each tap moves to the
     //    next one and plays it (SoundChoiceButton, saved in SoundSettings);
     //  - EXIT TWINKLE: ON/OFF: the exit's twinkle every 2.5 s. Off silences
-    //    only the sound; the hint light and the exit's waves stay.
+    //    only the sound; the hint light and the exit's waves stay;
+    //  - PRIVACY: the ad consent form (or the privacy policy); on iPhone
+    //    also RESTORE PURCHASES, which the App Store requires.
     // BACK (top left) closes it. Built at runtime over whatever opened it,
     // like LevelSelect: no scene of its own.
     public class SettingsScreen : MonoBehaviour
@@ -16,6 +18,8 @@ namespace EchoLocation.Game
         public Button backButton;
         public Button soundButton;
         public Button exitTwinkleButton;
+        public Button privacyButton;
+        public Button restoreButton;
 
         private const float ButtonWidth = 760f;
 
@@ -62,6 +66,18 @@ namespace EchoLocation.Game
                 ButtonWidth, new Vector2(0f, -80f));
             _twinkleLabel = exitTwinkleButton.GetComponentInChildren<Text>(true);
             exitTwinkleButton.onClick.AddListener(ToggleExitTwinkle);
+
+            // Ad consent can be changed at any time (UMP); without a form it opens the privacy policy.
+            privacyButton = Clone(clean, rect, "PrivacyButton");
+            SonarStyle.StyleButton(privacyButton, SonarStyle.Kind.Secondary, Strings.Get(StringKey.Privacy), ButtonWidth, new Vector2(0f, -220f));
+            privacyButton.onClick.AddListener(() => Monetization.Ads.ShowPrivacyOptions());
+
+            if (Monetization.Purchases.NeedsRestoreButton)
+            {
+                restoreButton = Clone(clean, rect, "RestoreButton");
+                SonarStyle.StyleButton(restoreButton, SonarStyle.Kind.Plain, Strings.Get(StringKey.RestorePurchases), ButtonWidth, new Vector2(0f, -360f));
+                restoreButton.onClick.AddListener(() => Monetization.Purchases.Restore(null));
+            }
         }
 
         private void ToggleExitTwinkle()

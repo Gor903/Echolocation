@@ -94,6 +94,8 @@ namespace EchoLocation.Game
         {
             if (MenuShown)
             {
+                // Ad consent (where the law asks for it) and restoring bought packs start with the menu.
+                Monetization.Init();
                 var parent = touchUi != null ? touchUi.transform.parent as RectTransform : null;
                 StartScreen.Build(parent, pauseOverlay != null ? pauseOverlay.resumeButton : null);
                 return;

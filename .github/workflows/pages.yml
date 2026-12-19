@@ -1,0 +1,43 @@
+name: level packs site
+
+# Publishes cloud/ to GitHub Pages, so the game downloads level packs from
+# https://gor903.github.io/Echolocation/levels/ (CloudLevels.DefaultBaseUrls).
+# Needs Settings > Pages > Source: GitHub Actions, set once on github.com.
+
+on:
+  push:
+    branches: [main]
+    paths: ['cloud/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Site folder
+        run: |
+          mkdir -p _site
+          cp -r cloud/levels _site/levels
+          # No Jekyll: serve the JSON files as they are.
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
