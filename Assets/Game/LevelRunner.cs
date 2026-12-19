@@ -437,6 +437,7 @@ namespace EchoLocation.Game
         private void ShowGameOverPanel()
         {
             var panel = SonarStyle.MakePanel(_uiRoot, "GameOverPanel", SonarStyle.RedGround);
+            BackdropBlur.AddTo(panel).Capture();
             var label = SonarStyle.MakeText(panel, "SignalLost", new Vector2(0.5f, 0.5f), new Vector2(0f, 140f), new Vector2(1200f, 50f));
             SonarStyle.Label(label, 30, SonarStyle.Red);
             label.text = SonarStyle.Caps(Strings.Get(StringKey.SignalLost));
@@ -461,6 +462,7 @@ namespace EchoLocation.Game
         private void ShowCompletePanel(int stars)
         {
             var rect = SonarStyle.MakePanel(_uiRoot, "LevelCompletePanel", SonarStyle.Overlay);
+            BackdropBlur.AddTo(rect).Capture();
             bool last = LevelSession.IsLast;
             int number = LevelSession.ForcedLevelId == null ? LevelSession.CurrentIndex + 1 : 0;
 
