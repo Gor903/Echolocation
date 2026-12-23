@@ -1,14 +1,15 @@
 // Level packs the game downloads after install (Assets/Game/CloudLevels.cs).
 // The game ships levels 1-40; MORE LEVELS lists the packs below and
 // downloads the next one once it is free or unlocked. Served by GitHub
-// Pages (.github/workflows/pages.yml), raw.githubusercontent.com as fallback.
+// Pages (docs/REPOSITORIES.md), raw.githubusercontent.com as fallback.
 //
 // Paid early access (Gor, 19 and 23 Dec): a pack with a "release" day (UTC)
 // can only be bought ("product", a one-time product in Play Console and App
 // Store Connect, $2.99) for "earlyAccessDays". They count from the release
-// day, or from the day this player installed the pack before it (the game
-// itself for 41-80) if that is later. After that it
-// downloads free and one rewarded ad opens each ten of its levels
+// day, or from that many days after this player installed the pack before it
+// (the game itself for 41-80) if that is later. After that it can be
+// downloaded free, once the last level before it is passed (until then only
+// buying loads it), and one rewarded ad opens each ten of its levels
 // (Core/LevelBlocks). A pack without "release" needs no ads.
 // "levels": [] announces a pack before its levels are ready ("Coming
 // soon", or "Coming 5 Jan" with a release day); "size" is how many

@@ -3,7 +3,7 @@
 // Players never read this file; they read packs.json, where 41-80 is
 // still "coming soon". Same rules as packs.json. 41-80 is
 // out and 81-120 has a day, so MORE LEVELS shows both. The pack is in the
-// player's paid week for 7 days after the game first asked for this list; to
+// player's paid time for 14 days after the game first asked for this list; to
 // test the ads instead, set "earlyAccessDays" to 0.
 {
   "format": 1,
