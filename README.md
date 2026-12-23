@@ -7,4 +7,4 @@ The public files of the mobile game Echolocation:
 - `store-art/`: icon, banner and screenshots for the store page
 - `game/`: the game's source code, in a private repository
 
-These files are copied from the private repository by the `publish` workflow. Edit them there, not here.
+These files are copied from the private repository whenever they change there.
