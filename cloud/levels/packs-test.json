@@ -1,0 +1,70 @@
+// TEST ONLY (Gor, 20 Dec): the pack list a phone reads in test mode
+// (tap the start screen's title 7 times; "TEST PACKS ON" shows top left).
+// Players never read this file; they read packs.json, where 41-80 is
+// still "coming soon". Same rules as packs.json. 41-80 is
+// out and 81-120 has a day, so MORE LEVELS shows both. The pack is in the
+// player's paid week for 7 days after the game first asked for this list; to
+// test the ads instead, set "earlyAccessDays" to 0.
+{
+  "format": 1,
+  "earlyAccessDays": 7,
+  "packs": [
+    {
+      "id": "pack-41-80",
+      "version": 3,
+      "format": 2,
+      "size": 40,
+      "release": "2026-12-20",
+      "product": "pack_41_80",
+      "levels": [
+        "41-mirror-key",
+        "42-clock-and-red",
+        "43-drip-plate",
+        "44-round-room",
+        "45-soft-hexagon",
+        "46-triangle-pillars",
+        "47-two-rings",
+        "48-octagon-plate",
+        "49-round-key",
+        "50-boss-three-rings",
+        "51-pentagon-drips",
+        "52-clockwork-ring",
+        "53-red-rings",
+        "54-red-hexagon",
+        "55-triangle-climb",
+        "56-red-spiral",
+        "57-hurry-round",
+        "58-whispering-octagon",
+        "59-dark-rotunda",
+        "60-boss-red-hexagon",
+        "61-soft-maze",
+        "62-half-moon",
+        "63-falling-triangle",
+        "64-seven-walls",
+        "65-three-drips",
+        "66-plate-ring",
+        "67-rounded-room",
+        "68-decagon",
+        "69-key-and-clock",
+        "70-boss-four-rings",
+        "71-upside-pentagon",
+        "72-tight-clock",
+        "73-pillar-ring",
+        "74-red-dome",
+        "75-triangle-core",
+        "76-honeycomb",
+        "77-plate-and-key-ring",
+        "78-octagon-clockwork",
+        "79-plate-clock-key",
+        "80-boss-last-ring"
+      ]
+    },
+    {
+      "id": "pack-81-120",
+      "size": 40,
+      "release": "2027-01-03",
+      "product": "pack_81_120",
+      "levels": []
+    }
+  ]
+}

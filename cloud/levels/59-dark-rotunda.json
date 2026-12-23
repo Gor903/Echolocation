@@ -1,0 +1,20 @@
+// Level 59: two rings in the dark; four hums take turns lighting them.
+{
+  "format": 2,
+  "name": "Dark rotunda",
+  "hint": "Let the hums light the rings",
+  "room": {"circle": 7, "at": [0, 0]},
+  "spawn": [0.0, -6.3],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.5, "from": 65.0, "to": 385.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 4.0, "from": 245.0, "to": 565.0}
+  ],
+  "sources": [
+    {"at": [6.3, 0.0], "sound": "hum", "every": 6, "offset": 1},
+    {"at": [-6.3, 0.0], "sound": "hum", "every": 6, "offset": 2.5},
+    {"at": [0.0, 4.75], "sound": "hum", "every": 6, "offset": 4},
+    {"at": [-0.0, -4.75], "sound": "hum", "every": 6, "offset": 5.5}
+  ],
+  "stars": {"three": 2, "two": 5}
+}

@@ -1,0 +1,18 @@
+// Level 62: a half-round room. The exit hides in a curved nook.
+{
+  "format": 2,
+  "name": "Half moon",
+  "hint": "Round on top, flat below",
+  "room": [
+    {"arc": [0, -3], "radius": 7, "from": 0, "to": 180}
+  ],
+  "spawn": [5.5, -2.3],
+  "exit": {"at": [-2.5, 0.5], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [-2.5, 0.5], "radius": 1.4, "from": 110, "to": 380},
+    {"kind": "pillar", "circle": 0.35, "at": [1.5, 0]},
+    {"kind": "pillar", "circle": 0.35, "at": [0, 2.5]},
+    {"kind": "box", "at": [2.8, 2.2]}
+  ],
+  "stars": {"three": 2, "two": 5}
+}

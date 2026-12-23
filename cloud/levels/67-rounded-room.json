@@ -1,0 +1,24 @@
+// Level 67: a room with rounded corners split by a wall with a clock door.
+{
+  "format": 2,
+  "name": "Rounded room",
+  "hint": "Soft corners, hard clock",
+  "room": [
+    {"arc": [5, 2], "radius": 1.5, "from": 0, "to": 90},
+    {"arc": [-5, 2], "radius": 1.5, "from": 90, "to": 180},
+    {"arc": [-5, -2], "radius": 1.5, "from": 180, "to": 270},
+    {"arc": [5, -2], "radius": 1.5, "from": 270, "to": 360}
+  ],
+  "spawn": [-5, -2],
+  "exit": {"at": [5, 2], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "points": [[-0.1, -3.48], [0.1, -3.48], [0.1, 0.3], [-0.1, 0.3]]},
+    {"kind": "wall", "points": [[-0.1, 1.5], [0.1, 1.5], [0.1, 3.48], [-0.1, 3.48]]},
+    {"kind": "pillar", "circle": 0.35, "at": [-3, 1]},
+    {"kind": "table", "at": [3, -1.5]}
+  ],
+  "doors": [
+    {"at": [0, 0.9], "size": [0.16, 1.24], "every": 7, "open": 3, "offset": 3}
+  ],
+  "stars": {"three": 3, "two": 6}
+}

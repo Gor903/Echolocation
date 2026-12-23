@@ -1,0 +1,22 @@
+// Level 64: a seven-sided hall. The key is across the ring from the door.
+{
+  "format": 2,
+  "name": "Seven walls",
+  "hint": "Seven sides, one key",
+  "redKills": true,
+  "room": {"sides": 7, "radius": 7.5, "at": [0, 0], "turn": 90},
+  "spawn": [5.25, -3.03],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.26, "from": 290.0, "to": 610.0},
+    {"kind": "pillar", "circle": 0.2, "at": [-4.86, 2.8], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [5.64, 3.25], "type": "silent"}
+  ],
+  "keys": [
+    {"id": "pink", "at": [0.0, 6.06]}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 5.26, "width": 0.16, "from": 249.0, "to": 291.0, "key": "pink"}
+  ],
+  "stars": {"three": 5, "two": 9}
+}

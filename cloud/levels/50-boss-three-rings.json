@@ -1,0 +1,29 @@
+// Level 50, BOSS: three round walls. A plate opens the second, the key the third. 16 waves in all.
+{
+  "format": 2,
+  "name": "Three rings",
+  "hint": "16 waves, no more. Plate, key, middle",
+  "waveLimit": 16,
+  "room": {"circle": 7, "at": [0, 0]},
+  "spawn": [0.0, -6.3],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.5, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 4.0, "from": 290.0, "to": 610.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 2.5, "from": 110.0, "to": 430.0},
+    {"kind": "pillar", "circle": 0.25, "at": [5.8, 3.35]},
+    {"kind": "pillar", "circle": 0.25, "at": [-5.8, 3.35]},
+    {"kind": "pillar", "circle": 0.25, "at": [-4.13, -1.5]}
+  ],
+  "keys": [
+    {"id": "pink", "at": [-3.25, 0.0]}
+  ],
+  "plates": [
+    {"id": "p", "at": [4.75, 0.0], "size": 0.7}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 4.0, "width": 0.16, "from": 249.0, "to": 291.0, "plate": "p"},
+    {"arc": [0, 0], "radius": 2.5, "width": 0.16, "from": 69.0, "to": 111.0, "key": "pink"}
+  ],
+  "stars": {"three": 8, "two": 12}
+}

@@ -1,0 +1,18 @@
+// Level 76: a hexagon with three soft rings and a hum in the middle ring.
+{
+  "format": 2,
+  "name": "Honeycomb",
+  "hint": "Soft walls, three rings, one hum",
+  "room": {"sides": 6, "radius": 8, "at": [0, 0], "turn": 0, "type": 0.6},
+  "spawn": [-5.4, -3.12],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.43, "from": 50.0, "to": 370.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 3.93, "from": 170.0, "to": 490.0, "type": 0.5},
+    {"kind": "wall", "arc": [0, 0], "radius": 2.43, "from": 290.0, "to": 610.0}
+  ],
+  "sources": [
+    {"at": [2.34, -4.05], "sound": "hum", "every": 5, "offset": 1}
+  ],
+  "stars": {"three": 5, "two": 9}
+}

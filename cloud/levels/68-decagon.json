@@ -1,0 +1,20 @@
+// Level 68: a ten-sided hall, its top wall red, two rings, a bell and a tick.
+{
+  "format": 2,
+  "name": "Decagon",
+  "hint": "Ten walls; the top one is red",
+  "redKills": true,
+  "room": [[7.5, 0.0], [6.07, 4.41], [2.32, 7.13, "silent"], [-2.32, 7.13], [-6.07, 4.41], [-7.5, 0.0], [-6.07, -4.41], [-2.32, -7.13], [2.32, -7.13], [6.07, -4.41]],
+  "spawn": [0.0, -6.43],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.63, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 4.13, "from": 290.0, "to": 610.0},
+    {"kind": "pillar", "circle": 0.2, "at": [-5.62, -2.05], "type": "silent"}
+  ],
+  "sources": [
+    {"at": [6.43, 0.0], "sound": "bell", "every": 5, "offset": 1},
+    {"at": [-4.88, 0.0], "sound": "tick", "every": 4, "offset": 2}
+  ],
+  "stars": {"three": 4, "two": 8}
+}

@@ -1,0 +1,29 @@
+// Level 79: three rings: a plate door, a clock door, a key door.
+{
+  "format": 2,
+  "name": "Plate, clock, key",
+  "hint": "All three doors, in order",
+  "room": {"circle": 7.5, "at": [0, 0]},
+  "spawn": [-6.8, 0.0],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 6.0, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 4.5, "from": 290.0, "to": 610.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 3.0, "from": 110.0, "to": 430.0}
+  ],
+  "keys": [
+    {"id": "pink", "at": [3.75, 0.0]}
+  ],
+  "plates": [
+    {"id": "p", "at": [-0.0, -6.8], "size": 0.7}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 6.0, "width": 0.16, "from": 69.0, "to": 111.0, "plate": "p"},
+    {"arc": [0, 0], "radius": 4.5, "width": 0.16, "from": 249.0, "to": 291.0, "every": 8, "open": 3, "offset": 2},
+    {"arc": [0, 0], "radius": 3.0, "width": 0.16, "from": 69.0, "to": 111.0, "key": "pink"}
+  ],
+  "sources": [
+    {"at": [0.0, 5.25], "sound": "tick", "every": 4, "offset": 1}
+  ],
+  "stars": {"three": 10, "two": 14}
+}

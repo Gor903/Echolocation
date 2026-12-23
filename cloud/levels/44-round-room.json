@@ -1,0 +1,17 @@
+// Level 44: a round room. The exit hides inside a curved wall, open on the far side.
+{
+  "format": 2,
+  "name": "Round room",
+  "hint": "Round walls echo too. Find the hidden exit",
+  "room": {"circle": 6, "at": [0, 0]},
+  "spawn": [-4.5, -2.5],
+  "exit": {"at": [2.2, 1.8], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [2.2, 1.8], "radius": 1.5, "from": 120, "to": 400},
+    {"kind": "pillar", "circle": 0.35, "at": [-1.5, 1.5]},
+    {"kind": "pillar", "circle": 0.35, "at": [0.5, -2.6]},
+    {"kind": "table", "at": [-3.2, 2.2]},
+    {"kind": "box", "at": [3.6, -2.2]}
+  ],
+  "stars": {"three": 2, "two": 5}
+}

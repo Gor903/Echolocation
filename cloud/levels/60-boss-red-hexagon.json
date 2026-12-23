@@ -1,0 +1,30 @@
+// Level 60, BOSS: a hexagon with red lower walls around three rings: a key door, a clock door, then the middle. 18 waves in all.
+{
+  "format": 2,
+  "name": "Hexagon heart",
+  "hint": "18 waves, no more. Key, clock, heart",
+  "waveLimit": 18,
+  "redKills": true,
+  "room": [[0.0, 8.0], [-6.93, 4.0], [-6.93, -4.0, "silent"], [-0.0, -8.0, "silent"], [6.93, -4.0], [6.93, 4.0]],
+  "spawn": [0.0, -6.23],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.43, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 3.93, "from": 290.0, "to": 610.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 2.43, "from": 110.0, "to": 430.0},
+    {"kind": "pillar", "circle": 0.2, "at": [5.01, 2.89], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [-4.4, 2.54], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [3.58, 0.0], "type": "silent"}
+  ],
+  "keys": [
+    {"id": "pink", "at": [-6.23, 0.0]}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 5.43, "width": 0.16, "from": 69.0, "to": 111.0, "key": "pink"},
+    {"arc": [0, 0], "radius": 3.93, "width": 0.16, "from": 249.0, "to": 291.0, "every": 8, "open": 3, "offset": 4}
+  ],
+  "sources": [
+    {"at": [-0.0, -4.68], "sound": "tick", "every": 4, "offset": 2}
+  ],
+  "stars": {"three": 9, "two": 14}
+}

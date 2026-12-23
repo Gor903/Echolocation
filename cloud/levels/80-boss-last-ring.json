@@ -1,0 +1,41 @@
+// Level 80, BOSS: four rings - plate, clock, key - red walls and pillars, sounds in the dark. 22 waves in all.
+{
+  "format": 2,
+  "name": "The last ring",
+  "hint": "22 waves, no more. Everything, four rings deep",
+  "waveLimit": 22,
+  "redKills": true,
+  "room": [
+    {"arc": [0, 0], "radius": 8.5, "from": 200, "to": 340, "type": "silent"},
+    {"arc": [0, 0], "radius": 8.5, "from": 340, "to": 560}
+  ],
+  "spawn": [-7.8, 0.0],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 7.0, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 5.5, "from": 290.0, "to": 610.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 4.0, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 2.5, "from": 290.0, "to": 610.0},
+    {"kind": "pillar", "circle": 0.2, "at": [-5.2, 5.2], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [4.7, 4.7], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [2.18, -3.77], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [0.0, 3.65], "type": "silent"}
+  ],
+  "keys": [
+    {"id": "pink", "at": [-4.75, 0.0]}
+  ],
+  "plates": [
+    {"id": "p", "at": [7.8, 0.0], "size": 0.7}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 7.0, "width": 0.16, "from": 69.0, "to": 111.0, "plate": "p"},
+    {"arc": [0, 0], "radius": 5.5, "width": 0.16, "from": 249.0, "to": 291.0, "every": 8, "open": 3, "offset": 4},
+    {"arc": [0, 0], "radius": 4.0, "width": 0.16, "from": 69.0, "to": 111.0, "key": "pink"}
+  ],
+  "sources": [
+    {"at": [0.0, 7.8], "sound": "hum", "every": 6, "offset": 1},
+    {"at": [-0.0, -6.25], "sound": "tick", "every": 4, "offset": 2},
+    {"at": [4.75, 0.0], "sound": "drip", "every": 3, "offset": 1}
+  ],
+  "stars": {"three": 11, "two": 17}
+}

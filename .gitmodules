@@ -1,0 +1,3 @@
+[submodule "game"]
+	path = game
+	url = https://github.com/Gor903/Echolocation-game.git

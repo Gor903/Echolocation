@@ -1,0 +1,21 @@
+// Level 73: a twelve-sided hall; round pillars line both sides of the ring.
+{
+  "format": 2,
+  "name": "Pillar ring",
+  "hint": "Weave between the pillars",
+  "room": {"sides": 12, "radius": 7.5, "at": [0, 0], "turn": 0},
+  "spawn": [-6.54, 0.0],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.74, "from": 20.0, "to": 340.0},
+    {"kind": "pillar", "circle": 0.25, "at": [6.01, 3.47]},
+    {"kind": "pillar", "circle": 0.25, "at": [2.1, 5.77]},
+    {"kind": "pillar", "circle": 0.25, "at": [-2.37, 6.52]},
+    {"kind": "pillar", "circle": 0.25, "at": [-5.32, 3.07]},
+    {"kind": "pillar", "circle": 0.25, "at": [-6.83, -1.21]},
+    {"kind": "pillar", "circle": 0.25, "at": [-3.95, -4.7]},
+    {"kind": "pillar", "circle": 0.25, "at": [-0.0, -6.94]},
+    {"kind": "pillar", "circle": 0.25, "at": [3.95, -4.7]}
+  ],
+  "stars": {"three": 3, "two": 7}
+}

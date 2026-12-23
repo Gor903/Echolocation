@@ -1,0 +1,15 @@
+// Level 45: a six-sided hall with soft walls around a round inner room.
+{
+  "format": 2,
+  "name": "Soft hexagon",
+  "hint": "The walls whisper. Find the way in",
+  "room": {"sides": 6, "radius": 7, "at": [0, 0], "turn": 0, "type": 0.5},
+  "spawn": [0.0, -5.36],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 4.56, "from": 115.0, "to": 425.0},
+    {"kind": "pillar", "circle": 0.25, "at": [5.76, 0.0]},
+    {"kind": "pillar", "circle": 0.25, "at": [-5.76, 0.0]}
+  ],
+  "stars": {"three": 3, "two": 7}
+}

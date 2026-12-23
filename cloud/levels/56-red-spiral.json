@@ -1,0 +1,20 @@
+// Level 56: three rings, gaps on alternate sides, red pillars beside each gap.
+{
+  "format": 2,
+  "name": "Red spiral",
+  "hint": "Three rings, red at every gap",
+  "redKills": true,
+  "room": {"circle": 7, "at": [0, 0]},
+  "spawn": [0.0, -6.3],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.5, "from": 110.0, "to": 430.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 4.0, "from": 290.0, "to": 610.0},
+    {"kind": "wall", "arc": [0, 0], "radius": 2.5, "from": 110.0, "to": 430.0},
+    {"kind": "pillar", "circle": 0.2, "at": [2.93, 5.07], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [-2.18, -3.77], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [-2.57, 4.46], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [1.83, -3.16], "type": "silent"}
+  ],
+  "stars": {"three": 5, "two": 9}
+}

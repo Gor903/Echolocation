@@ -1,0 +1,17 @@
+// Level 46: a triangle hall with round pillars. The exit is in the tip, behind a wall.
+{
+  "format": 2,
+  "name": "Triangle of pillars",
+  "hint": "Up to the tip, between the pillars",
+  "room": {"sides": 3, "radius": 7.5, "at": [0, 0], "turn": 90},
+  "spawn": [-4, -2.6],
+  "exit": {"at": [0, 4.2], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "at": [0, 3.0], "size": [2.6, 0.2]},
+    {"kind": "pillar", "circle": 0.3, "at": [2.8, -2.4]},
+    {"kind": "pillar", "circle": 0.3, "at": [0, -1.6]},
+    {"kind": "pillar", "circle": 0.3, "at": [-1.6, 0.6]},
+    {"kind": "pillar", "circle": 0.3, "at": [1.6, 0.6]}
+  ],
+  "stars": {"three": 2, "two": 5}
+}

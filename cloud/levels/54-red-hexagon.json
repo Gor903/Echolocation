@@ -1,0 +1,21 @@
+// Level 54: a hexagon whose lower walls are red. A plate opens the middle.
+{
+  "format": 2,
+  "name": "Red hexagon",
+  "hint": "The lower walls are red. Find the plate",
+  "redKills": true,
+  "room": [[7.5, 0.0], [3.75, 6.5], [-3.75, 6.5], [-7.5, 0.0, "silent"], [-3.75, -6.5, "silent"], [3.75, -6.5, "silent"]],
+  "spawn": [-5.02, 2.9],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.0, "from": 110.0, "to": 430.0},
+    {"kind": "pillar", "circle": 0.2, "at": [-4.63, -2.68], "type": "silent"}
+  ],
+  "plates": [
+    {"id": "p", "at": [5.02, 2.9], "size": 0.7}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 5.0, "width": 0.16, "from": 69.0, "to": 111.0, "plate": "p"}
+  ],
+  "stars": {"three": 5, "two": 9}
+}

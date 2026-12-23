@@ -1,0 +1,24 @@
+// Level 55: a triangle in three bands. A plate opens the first doorway, a key the second.
+{
+  "format": 2,
+  "name": "Triangle climb",
+  "hint": "Plate first, then the key, then the tip",
+  "room": [[-7.5, -4], [7.5, -4], [5.29, -0.9], [-3.6, -0.9], [-3.6, -0.7], [5.14, -0.7], [0, 6.5], [-2.86, 2.5], [1.4, 2.5], [1.4, 2.3], [-3.0, 2.3]],
+  "spawn": [5, -3.2],
+  "exit": {"at": [0, 4.2], "size": 0.8},
+  "objects": [
+    {"kind": "pillar", "circle": 0.3, "at": [0, -2.4]},
+    {"kind": "table", "at": [-1.5, 0.8]}
+  ],
+  "keys": [
+    {"id": "pink", "at": [3.2, 0.4]}
+  ],
+  "plates": [
+    {"id": "a", "at": [-5.6, -3.3]}
+  ],
+  "doors": [
+    {"points": [[-3.58, -0.88], [-3.58, -0.72], [-5.19, -0.72], [-5.3, -0.88]], "plate": "a"},
+    {"points": [[1.38, 2.32], [3.02, 2.32], [2.9, 2.48], [1.38, 2.48]], "key": "pink"}
+  ],
+  "stars": {"three": 5, "two": 9}
+}

@@ -1,0 +1,22 @@
+// Level 72: the middle opens for only two seconds in every six. Red beside the door.
+{
+  "format": 2,
+  "name": "Tight clock",
+  "hint": "Two seconds open. Be ready",
+  "redKills": true,
+  "room": {"circle": 6.5, "at": [0, 0]},
+  "spawn": [0.0, 5.8],
+  "exit": {"at": [0, 0], "size": 0.8},
+  "objects": [
+    {"kind": "wall", "arc": [0, 0], "radius": 5.0, "from": 290.0, "to": 610.0},
+    {"kind": "pillar", "circle": 0.2, "at": [-3.13, -5.41], "type": "silent"},
+    {"kind": "pillar", "circle": 0.2, "at": [3.13, -5.41], "type": "silent"}
+  ],
+  "doors": [
+    {"arc": [0, 0], "radius": 5.0, "width": 0.16, "from": 249.0, "to": 291.0, "every": 6, "open": 2, "offset": 3}
+  ],
+  "sources": [
+    {"at": [5.8, 0.0], "sound": "tick", "every": 3, "offset": 1}
+  ],
+  "stars": {"three": 4, "two": 8}
+}

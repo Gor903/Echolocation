@@ -1,0 +1,95 @@
+name: publish
+
+# Copies what must be public out of the private code repository (its main branch),
+# moves the `game` submodule to that commit, and publishes the site:
+#   https://gor903.github.io/Echolocation/levels/     level packs (CloudLevels.DefaultBaseUrls)
+#   https://gor903.github.io/Echolocation/privacy/    privacy policy (Play Console, the game's settings)
+#   https://gor903.github.io/Echolocation/store-art/  store pictures (Play Console)
+# The committed copy of cloud/levels is also the game's fallback, through raw.githubusercontent.com.
+# Start it by hand after a merge to the private main that changes levels, the policy or store art.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  CODE_REPO: Gor903/Echolocation
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CODE_REPO }}
+          ref: main
+          ssh-key: ${{ secrets.CODE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: .code
+
+      - name: Copy the public files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s .code/cloud/levels/packs.json && test -s .code/cloud/levels/index.json
+          test -s .code/docs/publishing/privacy/index.html
+          python3 - <<'PY'
+          import glob, json, re
+          for f in glob.glob(".code/cloud/levels/*.json"):
+              text = re.sub(r"^\s*//.*$", "", open(f, encoding="utf-8").read(), flags=re.M)
+              json.loads(text)
+          PY
+          rm -rf cloud/levels && mkdir -p cloud privacy store-art
+          cp -r .code/cloud/levels cloud/levels
+          cp .code/docs/publishing/privacy/index.html .code/docs/publishing/privacy/style.css privacy/
+          pip install --quiet pillow
+          (cd .code && ECHOLOCATION_ARTIFACTS="$RUNNER_TEMP/art" python3 docs/publishing/art/make-store-art.py >/dev/null)
+          cp "$RUNNER_TEMP"/art/store-art/*.png store-art/
+          # Screenshots from the newest `store screenshots` run, when there is one; else the committed ones stay.
+          tag=$(gh release list --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("shots-"))][0].tagName // empty')
+          if [ -n "$tag" ]; then
+            gh release download "$tag" -p screenshots.zip -D "$RUNNER_TEMP"
+            rm -rf store-art/screenshots
+            unzip -q "$RUNNER_TEMP/screenshots.zip" -d store-art/
+          fi
+
+      - name: Commit
+        run: |
+          set -euo pipefail
+          sha=$(git -C .code rev-parse HEAD)
+          rm -rf .code
+          git add cloud privacy store-art
+          git update-index --add --cacheinfo "160000,$sha,game"
+          git diff --cached --quiet && { echo "nothing changed"; exit 0; }
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Publish from game ${sha::7}"
+          git push -q origin HEAD:main
+
+      - name: Site folder
+        run: |
+          mkdir -p _site
+          cp -r cloud/levels _site/levels
+          cp -r privacy store-art _site/
+          # No Jekyll: serve the JSON files as they are.
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
