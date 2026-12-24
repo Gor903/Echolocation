@@ -1,121 +1,52 @@
-// TEST ONLY (Gor, 20 Dec): the pack list a phone reads in test mode
-// (tap the start screen's title 7 times; "TEST PACKS ON" shows top left).
-// Players never read this file; they read packs.json, where 41-80 is
-// still "coming soon". Same rules as packs.json. 41-80 and 81-120 are out
-// and 121-160 has a day, so MORE LEVELS shows the next one after each.
-// 81-120 holds placeholders: small rooms to test buying and loading a second
-// pack, not real levels. A pack is in the
-// player's paid time for 14 days after the game first asked for this list; to
-// test the ads instead, set "earlyAccessDays" to 0.
+// Level packs the game downloads after install (Assets/Game/CloudLevels.cs).
+// The game ships levels 1-40; MORE LEVELS lists the packs below and
+// downloads the next one once it is free or unlocked. Served by GitHub
+// Pages (docs/REPOSITORIES.md), raw.githubusercontent.com as fallback.
+//
+// Paid early access (Gor, 19 and 23 Dec): a pack with a "release" day (UTC)
+// can only be bought ("product", a one-time product in Play Console and App
+// Store Connect, $2.99) for "earlyAccessDays". They count from the release
+// day, or from that many days after this player installed the pack before it
+// (the game itself for 41-80) if that is later. After that it can be
+// downloaded free, once the last level before it is passed (until then only
+// buying loads it), and one rewarded ad opens each ten of its levels
+// (Core/LevelBlocks). A pack without "release" needs no ads.
+// "levels": [] announces a pack before its levels are ready ("Coming
+// soon", or "Coming 5 Jan" with a release day); "size" is how many
+// levels it will have, for the "41-80" label.
+//
+// - Each pack's "levels" are world files in this folder (same format as
+//   Assets/Resources/Levels, docs/LEVELS.md), played in this order.
+// - Only add levels at the END of a pack, and only add packs at the end:
+//   players' progress is by position. Don't move a pack's release day
+//   once it is out. Before that it can move: phones ask for this list every
+//   time the game opens and correct their copy and their notification.
+// - Every release also gives the pack after it a "release" day (Gor, 23 Dec:
+//   a new pack every two weeks); MORE LEVELS shows it.
+// - After changing a pack that players may already have, raise its
+//   "version" so their game fetches it again.
+// - "format" is the world file format the pack needs; older games leave it
+//   alone and say "Update the game".
+// index.json is the list builds from before paid packs read; leave it as it is
+// (41-43 stay in this folder for those builds only).
+// Gor (19 Dec): the game has 1-40 for now; 41-80 comes later, maybe after
+// release. Give it its levels and a "release" day when it is ready.
+// CloudLevelFileTests checks every file here like the shipped levels.
 {
   "format": 1,
   "earlyAccessDays": 7,
   "packs": [
     {
       "id": "pack-41-80",
-      "version": 3,
-      "format": 2,
+      "version": 1,
+      "format": 1,
       "size": 40,
-      "release": "2026-12-20",
       "product": "pack_41_80",
-      "levels": [
-        "41-mirror-key",
-        "42-clock-and-red",
-        "43-drip-plate",
-        "44-round-room",
-        "45-soft-hexagon",
-        "46-triangle-pillars",
-        "47-two-rings",
-        "48-octagon-plate",
-        "49-round-key",
-        "50-boss-three-rings",
-        "51-pentagon-drips",
-        "52-clockwork-ring",
-        "53-red-rings",
-        "54-red-hexagon",
-        "55-triangle-climb",
-        "56-red-spiral",
-        "57-hurry-round",
-        "58-whispering-octagon",
-        "59-dark-rotunda",
-        "60-boss-red-hexagon",
-        "61-soft-maze",
-        "62-half-moon",
-        "63-falling-triangle",
-        "64-seven-walls",
-        "65-three-drips",
-        "66-plate-ring",
-        "67-rounded-room",
-        "68-decagon",
-        "69-key-and-clock",
-        "70-boss-four-rings",
-        "71-upside-pentagon",
-        "72-tight-clock",
-        "73-pillar-ring",
-        "74-red-dome",
-        "75-triangle-core",
-        "76-honeycomb",
-        "77-plate-and-key-ring",
-        "78-octagon-clockwork",
-        "79-plate-clock-key",
-        "80-boss-last-ring"
-      ]
+      "levels": []
     },
     {
       "id": "pack-81-120",
-      "version": 1,
-      "format": 2,
       "size": 40,
-      "release": "2026-12-24",
-      "product": "pack_81_120",
-      "levels": [
-        "81-placeholder",
-        "82-placeholder",
-        "83-placeholder",
-        "84-placeholder",
-        "85-placeholder",
-        "86-placeholder",
-        "87-placeholder",
-        "88-placeholder",
-        "89-placeholder",
-        "90-placeholder",
-        "91-placeholder",
-        "92-placeholder",
-        "93-placeholder",
-        "94-placeholder",
-        "95-placeholder",
-        "96-placeholder",
-        "97-placeholder",
-        "98-placeholder",
-        "99-placeholder",
-        "100-placeholder",
-        "101-placeholder",
-        "102-placeholder",
-        "103-placeholder",
-        "104-placeholder",
-        "105-placeholder",
-        "106-placeholder",
-        "107-placeholder",
-        "108-placeholder",
-        "109-placeholder",
-        "110-placeholder",
-        "111-placeholder",
-        "112-placeholder",
-        "113-placeholder",
-        "114-placeholder",
-        "115-placeholder",
-        "116-placeholder",
-        "117-placeholder",
-        "118-placeholder",
-        "119-placeholder",
-        "120-placeholder"
-      ]
-    },
-    {
-      "id": "pack-121-160",
-      "size": 40,
-      "release": "2027-01-07",
-      "product": "pack_121_160",
       "levels": []
     }
   ]
