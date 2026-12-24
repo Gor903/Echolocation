@@ -1,8 +1,10 @@
 // TEST ONLY (Gor, 20 Dec): the pack list a phone reads in test mode
 // (tap the start screen's title 7 times; "TEST PACKS ON" shows top left).
 // Players never read this file; they read packs.json, where 41-80 is
-// still "coming soon". Same rules as packs.json. 41-80 is
-// out and 81-120 has a day, so MORE LEVELS shows both. The pack is in the
+// still "coming soon". Same rules as packs.json. 41-80 and 81-120 are out
+// and 121-160 has a day, so MORE LEVELS shows the next one after each.
+// 81-120 holds placeholders: small rooms to test buying and loading a second
+// pack, not real levels. A pack is in the
 // player's paid time for 14 days after the game first asked for this list; to
 // test the ads instead, set "earlyAccessDays" to 0.
 {
@@ -61,9 +63,59 @@
     },
     {
       "id": "pack-81-120",
+      "version": 1,
+      "format": 2,
       "size": 40,
-      "release": "2027-01-03",
+      "release": "2026-12-24",
       "product": "pack_81_120",
+      "levels": [
+        "81-placeholder",
+        "82-placeholder",
+        "83-placeholder",
+        "84-placeholder",
+        "85-placeholder",
+        "86-placeholder",
+        "87-placeholder",
+        "88-placeholder",
+        "89-placeholder",
+        "90-placeholder",
+        "91-placeholder",
+        "92-placeholder",
+        "93-placeholder",
+        "94-placeholder",
+        "95-placeholder",
+        "96-placeholder",
+        "97-placeholder",
+        "98-placeholder",
+        "99-placeholder",
+        "100-placeholder",
+        "101-placeholder",
+        "102-placeholder",
+        "103-placeholder",
+        "104-placeholder",
+        "105-placeholder",
+        "106-placeholder",
+        "107-placeholder",
+        "108-placeholder",
+        "109-placeholder",
+        "110-placeholder",
+        "111-placeholder",
+        "112-placeholder",
+        "113-placeholder",
+        "114-placeholder",
+        "115-placeholder",
+        "116-placeholder",
+        "117-placeholder",
+        "118-placeholder",
+        "119-placeholder",
+        "120-placeholder"
+      ]
+    },
+    {
+      "id": "pack-121-160",
+      "size": 40,
+      "release": "2027-01-07",
+      "product": "pack_121_160",
       "levels": []
     }
   ]

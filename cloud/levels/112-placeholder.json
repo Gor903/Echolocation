@@ -1,0 +1,11 @@
+// Level 112: PLACEHOLDER for testing pack downloads (packs-test.json only).
+{
+  "format": 2,
+  "name": "Placeholder 112",
+  "hint": "A test level. Send a wave and walk to the exit",
+  "room": {"circle": 4.5, "at": [0, 0]},
+  "spawn": [-2.8, -1.2],
+  "exit": {"at": [2.8, 1.2], "size": 0.8},
+  "objects": [{"kind": "box", "at": [0, 1.6]}, {"kind": "box", "at": [0, -1.6]}],
+  "stars": {"three": 3, "two": 6}
+}
