@@ -1,0 +1,25 @@
+// TEST COPY of level 41, until the real level 81 is made.
+// Level 41, teach: a hunter walks round a block, always the same way. Wait in the niche
+// until it has passed, then follow.
+{
+  "format": 3,
+  "name": "Test: Footsteps",
+  "hint": "It never turns round. Hear the steps and stay behind",
+
+  "room": [
+    [-6.9, -3.5], [-6.9, -1.7], [-5.2, -1.7], [-5.2, 3.5], [5.2, 3.5], [5.2, -3.5]
+  ],
+
+  "spawn": [-6.3, -2.6],
+  "exit": { "at": [4.2, 2.6], "size": 0.8 },
+
+  "objects": [
+    {"kind": "wall", "points": [[-3.2, 1.6], [-3.2, -1.6], [3.2, -1.6], [3.2, 1.6]]}
+  ],
+
+  "hunters": [
+    {"kind": "patrol", "at": [-4.2, 1.2], "path": [[-4.2, 2.55], [4.2, 2.55], [4.2, -2.55], [-4.2, -2.55]], "loop": true, "speed": 1.2, "every": 0.7}
+  ],
+
+  "stars": { "three": 3, "two": 6 }
+}

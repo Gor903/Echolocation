@@ -1,0 +1,22 @@
+// TEST COPY of level 43, until the real level 83 is made.
+// Level 43, teach: two hunters walk up and down across the room, at different
+// speeds.
+{
+  "format": 3,
+  "name": "Test: Two of them",
+  "hint": "Two walkers, two rhythms. Cross behind each one",
+
+  "room": [
+    [5.8, -2.5], [5.8, 2.5], [-5.8, 2.5], [-5.8, -2.5]
+  ],
+
+  "spawn": [-5.0, 0],
+  "exit": { "at": [5.0, 0], "size": 0.8 },
+
+  "hunters": [
+    {"kind": "patrol", "at": [-1.8, 2.0], "path": [[-1.8, -2.0]], "speed": 1.1, "every": 0.7},
+    {"kind": "patrol", "at": [1.9, -2.0], "path": [[1.9, 2.0]], "speed": 1.5, "every": 0.55}
+  ],
+
+  "stars": { "three": 4, "two": 7 }
+}
