@@ -2,10 +2,9 @@
   "format": 1,
   "messages": [
     {
-      "text": "A new version is out. Update the game to play levels 41-80!",
+      "text": "Thanks for playing Echolocation! How far can you get?",
       "first": "2026-12-27",
-      "last": "2026-12-29",
-      "olderThan": 18
+      "last": "2026-12-29"
     }
   ]
 }
