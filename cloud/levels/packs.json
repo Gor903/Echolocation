@@ -4,12 +4,18 @@
   "packs": [
     {
       "id": "pack-41-80",
+      "version": 5,
+      "format": 5,
       "size": 40,
+      "product": "pack_41_80",
+      "release": "2027-01-15",
       "levels": []
     },
     {
       "id": "pack-81-120",
       "size": 40,
+      "product": "pack_81_120",
+      "release": "2027-01-20",
       "levels": []
     }
   ]
