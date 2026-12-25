@@ -1,0 +1,31 @@
+// TEST COPY of level 53, until the real level 93 is made.
+// Level 53, teach: the listener waits behind the shut door, and hears through the
+// wall. The last wave before the door has to be far from it.
+{
+  "format": 3,
+  "name": "Test: Walls have ears",
+  "hint": "A wall won't hide a wave. Choose where you send the last one",
+
+  "room": [
+    [-6.4, -3.0], [-6.4, 3.0], [-0.1, 3.0], [-0.1, 2.5], [0.1, 2.5], [0.1, 3.0],
+    [2.9, 3.0], [2.9, -0.6], [3.1, -0.6], [3.1, 3.0], [6.4, 3.0], [6.4, -3.0],
+    [0.1, -3.0], [0.1, 1.3], [-0.1, 1.3], [-0.1, -3.0]
+  ],
+
+  "spawn": [-5.4, -2.0],
+  "exit": { "at": [5.3, 2.1], "size": 0.8 },
+
+  "keys": [
+    {"id": "pink", "at": [-1.2, -2.2]}
+  ],
+
+  "doors": [
+    {"points": [[-0.08, 1.28], [0.08, 1.28], [0.08, 2.52], [-0.08, 2.52]], "key": "pink"}
+  ],
+
+  "hunters": [
+    {"kind": "noise", "at": [1.5, 1.8], "speed": 1.3}
+  ],
+
+  "stars": { "three": 3, "two": 6 }
+}
