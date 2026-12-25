@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "messages": [
+    {
+      "text": "A new version is out. Update the game to play levels 41-80!",
+      "first": "2026-12-27",
+      "last": "2026-12-29",
+      "olderThan": 18
+    }
+  ]
+}
