@@ -1,6 +1,8 @@
 name: pages
 
 # https://gor903.github.io/Echolocation/levels/     level packs the game downloads
+# https://gor903.github.io/Echolocation/            home page (store marketing URL)
+# https://gor903.github.io/Echolocation/support/    support page
 # https://gor903.github.io/Echolocation/privacy/    privacy policy
 # https://gor903.github.io/Echolocation/store-art/  store pictures
 # raw.githubusercontent.com serves cloud/levels as the game's fallback.
@@ -33,6 +35,9 @@ jobs:
           mkdir -p _site
           cp -r cloud/levels _site/levels
           cp -r privacy store-art _site/
+          # The home and support pages arrive with the game's next publish.
+          if [ -d support ]; then cp -r support _site/; fi
+          if [ -f index.html ]; then cp index.html _site/; fi
           # No Jekyll: serve the JSON files as they are.
           touch _site/.nojekyll
 
